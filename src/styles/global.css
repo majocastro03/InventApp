@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+/* InventApp dark theme tokens (matching the reference mockups) */
+@theme {
+  --color-bg: #0a0e14;
+  --color-sidebar: #0b1018;
+  --color-surface: #10172110;
+  --color-panel: #111824;
+  --color-panel-2: #0e141d;
+  --color-border: #1c2532;
+  --color-border-soft: #161d28;
+  --color-fg: #e8eef5;
+  --color-muted: #8b97a8;
+  --color-faint: #5d6878;
+  --color-accent: #2f80ed;
+  --color-accent-hover: #2769c9;
+
+  --font-sans: "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Slim dark scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2a3543 transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: #2a3543;
+    border-radius: 9999px;
+    border: 2px solid var(--color-bg);
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font-family: inherit;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+}

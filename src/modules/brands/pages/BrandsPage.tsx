@@ -1,0 +1,165 @@
+import { useEffect, useState } from "preact/hooks";
+import { Plus, Tag, Pencil, Trash2 } from "lucide-preact";
+import { PageHeader } from "@/shared/components/PageHeader";
+import { Card } from "@/shared/components/ui/Card";
+import { Button } from "@/shared/components/ui/Button";
+import { Modal } from "@/shared/components/ui/Modal";
+import { Field, Input } from "@/shared/components/ui/Field";
+import { Badge } from "@/shared/components/ui/Badge";
+import { LoadingPanel } from "@/shared/components/ui/Spinner";
+import { EmptyState } from "@/shared/components/ui/EmptyState";
+import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
+import { useToast } from "@/shared/components/ui/Toast";
+import { useAsync } from "@/shared/hooks/useAsync";
+import type { Brand } from "@/shared/db/schema";
+import { listProducts } from "@/modules/products/services/productService";
+import { listBrands, createBrand, updateBrand, deleteBrand } from "../services/brandService";
+
+export function BrandsPage() {
+  const toast = useToast();
+  const { data, loading, reload } = useAsync(async () => {
+    const [brands, products] = await Promise.all([listBrands(), listProducts()]);
+    const counts = new Map<number, number>();
+    for (const p of products) if (p.brandId != null) counts.set(p.brandId, (counts.get(p.brandId) ?? 0) + 1);
+    return { brands, counts };
+  }, []);
+
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Brand | null>(null);
+  const [name, setName] = useState("");
+  const [toDelete, setToDelete] = useState<Brand | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) setName(editing?.name ?? "");
+  }, [open, editing]);
+
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!name.trim()) return toast.error("El nombre es obligatorio");
+    setSaving(true);
+    try {
+      if (editing) {
+        await updateBrand(editing.id, { name: name.trim() });
+        toast.success("Marca actualizada");
+      } else {
+        await createBrand({ name: name.trim() });
+        toast.success("Marca creada");
+      }
+      setOpen(false);
+      await reload();
+    } catch (err) {
+      toast.error("No se pudo guardar la marca");
+      console.error(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const requestDelete = (b: Brand) => {
+    const count = data?.counts.get(b.id) ?? 0;
+    if (count > 0) return toast.error(`No se puede eliminar: ${count} producto(s) usan esta marca`);
+    setToDelete(b);
+  };
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await deleteBrand(toDelete.id);
+      toast.success("Marca eliminada");
+      await reload();
+    } catch (err) {
+      toast.error("No se pudo eliminar");
+      console.error(err);
+    } finally {
+      setToDelete(null);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Marcas"
+        subtitle="Fabricantes y marcas de los repuestos"
+        action={
+          <Button onClick={() => { setEditing(null); setOpen(true); }}>
+            <Plus size={16} />
+            Agregar Marca
+          </Button>
+        }
+      />
+
+      {loading || !data ? (
+        <LoadingPanel />
+      ) : (
+        <Card>
+          {data.brands.length === 0 ? (
+            <EmptyState icon={Tag} title="Sin marcas" description="Crea la primera marca." />
+          ) : (
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-border text-left text-xs uppercase tracking-wide text-faint">
+                  <th class="px-6 py-3 font-medium">Nombre</th>
+                  <th class="px-6 py-3 text-center font-medium">Productos</th>
+                  <th class="px-6 py-3 text-right font-medium">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.brands.map((b) => (
+                  <tr key={b.id} class="border-b border-border-soft last:border-0 hover:bg-white/[0.02]">
+                    <td class="px-6 py-3.5 font-medium text-fg">{b.name}</td>
+                    <td class="px-6 py-3.5 text-center">
+                      <Badge tone="neutral">{data.counts.get(b.id) ?? 0}</Badge>
+                    </td>
+                    <td class="px-6 py-3.5">
+                      <div class="flex items-center justify-end gap-1">
+                        <button title="Editar" onClick={() => { setEditing(b); setOpen(true); }} class="rounded-md p-1.5 text-muted hover:bg-white/[0.06] hover:text-fg">
+                          <Pencil size={16} />
+                        </button>
+                        <button title="Eliminar" onClick={() => requestDelete(b)} class="rounded-md p-1.5 text-muted hover:bg-white/[0.06] hover:text-red-400">
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
+
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={editing ? "Editar marca" : "Nueva marca"}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setOpen(false)} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button onClick={save} disabled={saving}>
+              {saving ? "Guardando..." : "Guardar"}
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={save}>
+          <Field label="Nombre" required>
+            <Input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Ej. Caterpillar" autofocus />
+          </Field>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={toDelete != null}
+        title="Eliminar marca"
+        message={`¿Eliminar la marca "${toDelete?.name}"?`}
+        confirmLabel="Eliminar"
+        onConfirm={confirmDelete}
+        onCancel={() => setToDelete(null)}
+      />
+    </div>
+  );
+}
