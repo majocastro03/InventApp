@@ -72,6 +72,32 @@ Abre la ventana nativa de InventApp. La **primera compilación de Rust tarda var
 
 ---
 
+## Acceso y usuarios
+
+La aplicación pide **iniciar sesión** al arrancar. En la primera ejecución (base vacía) se crea un único usuario administrador:
+
+| Usuario | Contraseña |
+|---------|------------|
+| `admin` | `admin`    |
+
+Las contraseñas se guardan como **hash SHA-256** en la tabla `users`. Para crear usuarios adicionales de forma manual (p. ej. desde DBeaver), inserta una fila con el hash de la contraseña en lugar del texto plano. El hash de una contraseña se obtiene en PowerShell así:
+
+```powershell
+# Hash SHA-256 de la contraseña "miClave" (en minúsculas, sin saltos de línea)
+$bytes = [Text.Encoding]::UTF8.GetBytes("miClave")
+-join ([Security.Cryptography.SHA256]::Create().ComputeHash($bytes) | ForEach-Object { $_.ToString("x2") })
+```
+
+```sql
+-- role admitido: 'admin' o 'user'
+INSERT INTO users (username, password, name, role)
+VALUES ('jperez', '<hash-sha256>', 'Juan Pérez', 'user');
+```
+
+> El hash SHA-256 de `admin` es `8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918`.
+
+---
+
 ## Generar el instalable
 
 ```powershell
@@ -106,18 +132,21 @@ src/
     brands/             # CRUD de marcas
     suppliers/          # CRUD de proveedores
     inventory-movements/# entradas, salidas, ajustes e historial
+    remanufactures/     # productos remanufacturados / reparados (costo de materiales + mano de obra)
+    auth/               # login y servicio de usuarios
   shared/
     components/         # UI primitives (Card, Button, Modal, Badge, etc.)
     layouts/            # AppShell, Sidebar, Topbar
+    auth/               # AuthContext (sesión + useAuth)
     hooks/              # useAsync
-    utils/              # formato (COP, fechas), estado de stock, cn
+    utils/              # formato (COP, fechas), estado de stock, cn, hash (SHA-256)
     db/
       schema.ts         # esquema Drizzle (fuente de verdad + tipos)
       client.ts         # instancia Drizzle + initDb()
       exec.ts           # executors SQLite (Tauri / sql.js)
       migrate.ts        # migraciones (DDL idempotente)
-      seed.ts           # datos de demostración
-  styles/global.css     # Tailwind + tema oscuro
+      seed.ts           # usuario administrador por defecto (admin / admin)
+  styles/global.css     # Tailwind + tokens de tema claro/oscuro
 src-tauri/              # proyecto Rust de Tauri (plugin SQL, config, permisos)
 docs/                   # documentación del proyecto
 ```

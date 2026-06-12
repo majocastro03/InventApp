@@ -2,7 +2,7 @@ import { drizzle } from "drizzle-orm/sqlite-proxy";
 import * as schema from "./schema";
 import { getExecutor } from "./exec";
 import { runMigrations } from "./migrate";
-import { seedIfEmpty } from "./seed";
+import { seedDefaults } from "./seed";
 
 export const db = drizzle(
   async (sql, params, method) => {
@@ -14,12 +14,12 @@ export const db = drizzle(
 
 let initPromise: Promise<void> | null = null;
 
-/** Ensure the schema exists and demo data is seeded. Safe to call repeatedly. */
+/** Ensure the schema exists and the default admin user is present. Safe to call repeatedly. */
 export function initDb(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
       await runMigrations();
-      await seedIfEmpty();
+      await seedDefaults();
     })();
   }
   return initPromise;

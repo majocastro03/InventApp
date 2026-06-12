@@ -12,8 +12,8 @@ interface ButtonProps extends Omit<JSX.IntrinsicElements["button"], "size"> {
 
 const variants: Record<Variant, string> = {
   primary: "bg-accent text-white hover:bg-accent-hover shadow-sm",
-  secondary: "bg-white/[0.06] text-fg hover:bg-white/[0.1] border border-border",
-  ghost: "text-muted hover:text-fg hover:bg-white/[0.05]",
+  secondary: "bg-subtle text-fg hover:bg-strong border border-border",
+  ghost: "text-muted hover:text-fg hover:bg-hover",
   danger: "bg-red-500/90 text-white hover:bg-red-500",
 };
 

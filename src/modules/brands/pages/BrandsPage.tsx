@@ -1,10 +1,11 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { Plus, Tag, Pencil, Trash2 } from "lucide-preact";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { Card } from "@/shared/components/ui/Card";
 import { Button } from "@/shared/components/ui/Button";
 import { Modal } from "@/shared/components/ui/Modal";
-import { Field, Input } from "@/shared/components/ui/Field";
+import { Field, Input, Select } from "@/shared/components/ui/Field";
+import { FilterBar, SearchInput } from "@/shared/components/Filters";
 import { Badge } from "@/shared/components/ui/Badge";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
@@ -29,6 +30,27 @@ export function BrandsPage() {
   const [name, setName] = useState("");
   const [toDelete, setToDelete] = useState<Brand | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const [search, setSearch] = useState("");
+  const [usageFilter, setUsageFilter] = useState("");
+
+  const filtered = useMemo(() => {
+    if (!data) return [];
+    const term = search.trim().toLowerCase();
+    return data.brands.filter((b) => {
+      const count = data.counts.get(b.id) ?? 0;
+      if (usageFilter === "with" && count === 0) return false;
+      if (usageFilter === "without" && count > 0) return false;
+      if (term) return b.name.toLowerCase().includes(term);
+      return true;
+    });
+  }, [data, search, usageFilter]);
+
+  const filtersActive = !!search || !!usageFilter;
+  const clearFilters = () => {
+    setSearch("");
+    setUsageFilter("");
+  };
 
   useEffect(() => {
     if (open) setName(editing?.name ?? "");
@@ -92,41 +114,62 @@ export function BrandsPage() {
       {loading || !data ? (
         <LoadingPanel />
       ) : (
-        <Card>
-          {data.brands.length === 0 ? (
-            <EmptyState icon={Tag} title="Sin marcas" description="Crea la primera marca." />
-          ) : (
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="border-b border-border text-left text-xs uppercase tracking-wide text-faint">
-                  <th class="px-6 py-3 font-medium">Nombre</th>
-                  <th class="px-6 py-3 text-center font-medium">Productos</th>
-                  <th class="px-6 py-3 text-right font-medium">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.brands.map((b) => (
-                  <tr key={b.id} class="border-b border-border-soft last:border-0 hover:bg-white/[0.02]">
+        <div class="flex flex-col gap-6">
+          <FilterBar active={filtersActive} onClear={clearFilters} shown={filtered.length} total={data.brands.length}>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <SearchInput
+                placeholder="Buscar por nombre..."
+                value={search}
+                onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
+              />
+              <Select value={usageFilter} onChange={(e) => setUsageFilter((e.target as HTMLSelectElement).value)}>
+                <option value="">Todas</option>
+                <option value="with">Con productos</option>
+                <option value="without">Sin productos</option>
+              </Select>
+            </div>
+          </FilterBar>
+
+          <Card>
+            {filtered.length === 0 ? (
+              <EmptyState
+                icon={Tag}
+                title="Sin marcas"
+                description={filtersActive ? "No hay marcas que coincidan con el filtro." : "Crea la primera marca."}
+              />
+            ) : (
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="border-b border-border text-left text-xs uppercase tracking-wide text-faint">
+                    <th class="px-6 py-3 font-medium">Nombre</th>
+                    <th class="px-6 py-3 text-center font-medium">Productos</th>
+                    <th class="px-6 py-3 text-right font-medium">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((b) => (
+                  <tr key={b.id} class="border-b border-border-soft last:border-0 hover:bg-hover">
                     <td class="px-6 py-3.5 font-medium text-fg">{b.name}</td>
                     <td class="px-6 py-3.5 text-center">
                       <Badge tone="neutral">{data.counts.get(b.id) ?? 0}</Badge>
                     </td>
                     <td class="px-6 py-3.5">
                       <div class="flex items-center justify-end gap-1">
-                        <button title="Editar" onClick={() => { setEditing(b); setOpen(true); }} class="rounded-md p-1.5 text-muted hover:bg-white/[0.06] hover:text-fg">
+                        <button title="Editar" onClick={() => { setEditing(b); setOpen(true); }} class="rounded-md p-1.5 text-muted hover:bg-subtle hover:text-fg">
                           <Pencil size={16} />
                         </button>
-                        <button title="Eliminar" onClick={() => requestDelete(b)} class="rounded-md p-1.5 text-muted hover:bg-white/[0.06] hover:text-red-400">
+                        <button title="Eliminar" onClick={() => requestDelete(b)} class="rounded-md p-1.5 text-muted hover:bg-subtle hover:text-red-400">
                           <Trash2 size={16} />
                         </button>
                       </div>
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          )}
-        </Card>
+                </tbody>
+              </table>
+            )}
+          </Card>
+        </div>
       )}
 
       <Modal

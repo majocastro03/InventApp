@@ -40,3 +40,6 @@ src-tauri/gen/schemas/
 
 # OS
 Thumbs.db
+
+# Claude Code
+.claude

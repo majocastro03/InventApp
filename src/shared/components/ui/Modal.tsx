@@ -56,7 +56,7 @@ export function Modal({ open, onClose, title, subtitle, footer, size = "md", chi
             {subtitle ? <p class="mt-0.5 text-sm text-muted">{subtitle}</p> : null}
           </div>
           <button
-            class="rounded-lg p-1.5 text-muted transition-colors hover:bg-white/[0.06] hover:text-fg"
+            class="rounded-lg p-1.5 text-muted transition-colors hover:bg-subtle hover:text-fg"
             onClick={onClose}
             aria-label="Cerrar"
           >

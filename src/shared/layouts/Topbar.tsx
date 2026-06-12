@@ -1,9 +1,13 @@
 import { useState } from "preact/hooks";
 import { useLocation } from "preact-iso";
-import { Search, Bell, User } from "lucide-preact";
+import { Search, User, LogOut, Sun, Moon } from "lucide-preact";
+import { useAuth } from "@/shared/auth/AuthContext";
+import { useTheme } from "@/shared/theme/ThemeContext";
 
 export function Topbar() {
   const { route } = useLocation();
+  const { user, logout } = useAuth();
+  const { theme, toggle } = useTheme();
   const [query, setQuery] = useState("");
 
   const submit = (e: Event) => {
@@ -25,19 +29,31 @@ export function Topbar() {
       </form>
 
       <div class="ml-auto flex items-center gap-3">
-        <button class="relative rounded-lg p-2 text-muted transition-colors hover:bg-white/[0.05] hover:text-fg" aria-label="Notificaciones">
-          <Bell size={18} />
-          <span class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />
+        <button
+          class="rounded-lg p-2 text-muted transition-colors hover:bg-hover hover:text-fg"
+          aria-label={theme === "dark" ? "Activar modo claro" : "Activar modo oscuro"}
+          title={theme === "dark" ? "Modo claro" : "Modo oscuro"}
+          onClick={toggle}
+        >
+          {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
         </button>
         <div class="flex items-center gap-2.5 pl-1">
           <div class="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-700 text-white">
             <User size={16} />
           </div>
           <div class="leading-tight">
-            <div class="text-sm font-medium text-fg">Administrador</div>
-            <div class="text-xs text-faint">Bodega central</div>
+            <div class="text-sm font-medium text-fg">{user?.name ?? user?.username ?? "Usuario"}</div>
+            <div class="text-xs text-faint">{user?.role === "admin" ? "Administrador" : "Usuario"}</div>
           </div>
         </div>
+        <button
+          class="rounded-lg p-2 text-muted transition-colors hover:bg-hover hover:text-red-400"
+          aria-label="Cerrar sesión"
+          title="Cerrar sesión"
+          onClick={logout}
+        >
+          <LogOut size={18} />
+        </button>
       </div>
     </header>
   );

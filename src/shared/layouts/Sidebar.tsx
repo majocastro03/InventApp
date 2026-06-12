@@ -29,7 +29,7 @@ export function Sidebar() {
                 "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
                 active
                   ? "bg-accent/15 font-medium text-accent"
-                  : "text-muted hover:bg-white/[0.04] hover:text-fg",
+                  : "text-muted hover:bg-hover hover:text-fg",
               )}
             >
               <Icon size={18} class="shrink-0" />

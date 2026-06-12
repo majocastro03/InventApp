@@ -1,6 +1,6 @@
 # InventApp — Estado del proyecto y alcance
 
-> Última actualización: 2026-05-27
+> Última actualización: 2026-06-11
 
 ## Objetivo
 
@@ -17,9 +17,9 @@ Desarrollar un **módulo de inventario para un taller de maquinaria pesada** com
 | Control de Inventario (entrada/salida/ajuste + historial) | ✅ Implementado |
 | Búsqueda y Organización | ✅ Implementado |
 | Dashboard / resumen general | ✅ Implementado (adicional) |
-| Productos Remanufacturados / Reparados | ⏳ Pendiente (próxima iteración) |
+| Productos Remanufacturados / Reparados | ✅ Implementado |
 
-La primera iteración cubre **todo el alcance funcional salvo el módulo de remanufacturados**, que se difirió de común acuerdo para validar primero el diseño y la base de Productos/Inventario.
+Con el módulo de remanufacturados, la aplicación cubre **todo el alcance funcional planteado**. Los remanufacturados se registran como una sección independiente con su propio costo total (materiales + mano de obra); los materiales se anotan solo como costo y **no** descuentan del stock del inventario.
 
 ---
 
@@ -44,7 +44,9 @@ La primera iteración cubre **todo el alcance funcional salvo el módulo de rema
 
 ### Gestión de Proveedores — ✅
 - [x] Crear, editar y eliminar proveedores
-- [x] Campos: nombre, vendedor, dirección, teléfono
+- [x] Campos: nombre/razón social (único obligatorio), **tipo de persona** (natural/jurídica), documento **NIT o cédula**, dirección, teléfono, celular y correo
+- [x] Para NIT se calcula automáticamente el **dígito de verificación** (fórmula DIAN), mostrado en un campo de solo lectura y guardado en BD
+- [x] Teléfono y celular **numéricos** y opcionales (teléfono 6–10 dígitos; celular 10 dígitos); correo con formato validado
 - [x] Conteo de productos por proveedor y bloqueo de borrado si está en uso
 
 ### Control de Inventario — ✅
@@ -54,34 +56,42 @@ La primera iteración cubre **todo el alcance funcional salvo el módulo de rema
 - [x] **Historial de movimientos** con fecha, producto, tipo, cantidad (con signo), stock resultante y nota; filtrable por tipo y por producto
 
 ### Búsqueda y Organización — ✅
-- [x] Búsqueda rápida de productos (por nombre, código interno, código manual o código de barras)
+- [x] Búsqueda rápida de productos (por nombre, código interno, código manual, código de barras o estante)
 - [x] Buscador global en la barra superior
-- [x] Filtro por categorías
 - [x] Orden alfabético (por defecto)
 - [x] Visualización rápida de stock y ubicación, con estado **Normal / Bajo / Crítico**
+- [x] **Filtros en todos los módulos de listado** (componentes compartidos `FilterBar` + `SearchInput`, con contador "Mostrando X de Y" y botón *Limpiar filtros*):
+  - **Inventario:** búsqueda, categoría, marca, proveedor, estado de stock y rango de precio.
+  - **Movimientos:** búsqueda (producto/nota), tipo y rango de fechas.
+  - **Categorías / Marcas:** búsqueda y filtro por uso (con/sin productos).
+  - **Proveedores:** búsqueda (nombre, documento, correo, teléfono, dirección), tipo de persona, tipo de documento y uso.
+  - **Remanufacturados:** búsqueda, estado, empleado y rango de fechas.
 
-### Productos Remanufacturados / Reparados — ⏳ Pendiente
-- [ ] Registro de productos remanufacturados
-- [ ] Control de costo de remanufacturación
-- [ ] Registro de materiales utilizados
-- [ ] Registro del valor de mano de obra del empleado que realiza la reparación
-- [ ] Cálculo del costo total del producto remanufacturado
+### Productos Remanufacturados / Reparados — ✅
+- [x] Registro de productos remanufacturados (sección independiente, con estado **En proceso / Terminado**)
+- [x] Control de costo de remanufacturación
+- [x] Registro de materiales utilizados (desde el inventario **o** como material manual de texto libre; solo registro de costo, no descuenta stock)
+- [x] Registro del valor de mano de obra del empleado que realiza la reparación
+- [x] Cálculo automático del costo total del producto remanufacturado (materiales + mano de obra)
+- [x] Extra: producto base opcional, precio de venta y búsqueda por nombre/empleado/producto base
 
 ---
 
 ## Decisiones técnicas
 
-- **Stack:** Tauri 2 + Preact + TypeScript + Vite, con Tailwind CSS v4 para el tema oscuro.
+- **Stack:** Tauri 2 + Preact + TypeScript + Vite, con Tailwind CSS v4.
+- **Temas claro/oscuro:** alternables desde el Topbar (ícono sol/luna). Los colores se definen como tokens CSS (`--color-*`) en `src/styles/global.css`; el tema claro se aplica con `html[data-theme="light"]` y la preferencia se guarda en `localStorage`. Oscuro por defecto. Las superficies de hover/sutiles usan tokens semánticos (`bg-hover`, `bg-subtle`, `bg-strong`) para que se adapten al tema (`src/shared/theme/ThemeContext.tsx`).
 - **Datos:** esquema único en **Drizzle ORM** ejecutado sobre dos motores intercambiables:
   - **SQLite nativo** (`tauri-plugin-sql`) en la app de escritorio.
   - **sql.js** (SQLite en WASM, persistido en `localStorage`) para desarrollo y vista previa en el navegador.
   - La selección es automática según el entorno (`isTauri()`); migraciones y consultas son idénticas en ambos.
 - **Estado de stock:** `Normal` si la cantidad supera el mínimo; `Crítico` si cae a un 25 % o menos del mínimo; `Bajo` en el resto de casos por debajo o igual al mínimo.
 - **Código interno:** se autogenera (`INV-00001`, ...) al crear un producto si no se especifica.
-- **Datos de demostración:** al iniciar con la base vacía se cargan categorías, marcas, proveedores, ~10 productos y movimientos de ejemplo (`src/shared/db/seed.ts`).
+- **Autenticación:** pantalla de login al iniciar. La sesión se guarda en `localStorage`; las contraseñas se almacenan como **hash SHA-256** (`src/shared/utils/hash.ts`). Al arrancar con la base vacía se crea un único usuario administrador por defecto (`admin` / `admin`) en `src/shared/db/seed.ts`. Los demás usuarios se crean manualmente en la tabla `users` (ver README para generar el hash).
+- **Sin datos de demostración:** la base arranca vacía salvo por el usuario administrador; el inventario se carga desde la propia aplicación.
 
 ## Próximos pasos sugeridos
 
-1. **Módulo de productos remanufacturados / reparados** (única área pendiente del alcance).
-2. Empaquetado del instalable y pruebas en la máquina destino (`npm run tauri build`).
-3. Mejoras candidatas: reportes/exportación (CSV/PDF), alertas de reposición, edición de movimientos.
+1. Empaquetado del instalable y pruebas en la máquina destino (`npm run tauri build`).
+2. Mejoras candidatas: reportes/exportación (CSV/PDF), alertas de reposición, edición de movimientos.
+3. Sobre remanufacturados: opción de imprimir etiqueta/hoja de costos y, si se requiere, volcar el producto terminado al inventario vendible.

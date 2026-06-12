@@ -65,7 +65,7 @@ export function AreaChart({ points, height = 280, formatValue = (n) => String(n)
         const val = max * (1 - g);
         return (
           <g key={g}>
-            <line x1={PAD_L} y1={y} x2={W - PAD_R} y2={y} stroke="#1c2532" stroke-dasharray="3 4" />
+            <line x1={PAD_L} y1={y} x2={W - PAD_R} y2={y} class="stroke-border" stroke-dasharray="3 4" />
             <text x={PAD_L - 8} y={y + 4} text-anchor="end" class="fill-faint" font-size="11">
               {formatValue(val)}
             </text>

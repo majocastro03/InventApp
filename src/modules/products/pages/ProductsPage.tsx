@@ -1,20 +1,21 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { useLocation } from "preact-iso";
-import { Plus, Search, Package, AlertTriangle, Wallet, Pencil, Printer, Trash2 } from "lucide-preact";
+import { Plus, Package, AlertTriangle, Wallet, Pencil, Printer, Trash2 } from "lucide-preact";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { StatCard } from "@/shared/components/ui/StatCard";
 import { Card } from "@/shared/components/ui/Card";
 import { Button } from "@/shared/components/ui/Button";
 import { Badge } from "@/shared/components/ui/Badge";
 import { Input, Select } from "@/shared/components/ui/Field";
+import { FilterBar, SearchInput } from "@/shared/components/Filters";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
 import { formatCurrency, formatCurrencyCompact } from "@/shared/utils/format";
-import { stockStatusLabel, stockStatusTone } from "@/shared/utils/stock";
+import { stockStatusLabel, stockStatusTone, type StockStatus } from "@/shared/utils/stock";
 import { listCategories } from "@/modules/categories/services/categoryService";
 import { listBrands } from "@/modules/brands/services/brandService";
 import { listSuppliers } from "@/modules/suppliers/services/supplierService";
@@ -29,6 +30,11 @@ export function ProductsPage() {
 
   const [search, setSearch] = useState<string>(query.q ?? "");
   const [categoryFilter, setCategoryFilter] = useState<string>("");
+  const [brandFilter, setBrandFilter] = useState<string>("");
+  const [supplierFilter, setSupplierFilter] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [minPrice, setMinPrice] = useState<string>("");
+  const [maxPrice, setMaxPrice] = useState<string>("");
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ProductView | null>(null);
@@ -54,18 +60,40 @@ export function ProductsPage() {
   const filtered = useMemo(() => {
     if (!data) return [];
     const term = search.trim().toLowerCase();
+    const min = minPrice ? Number(minPrice) : null;
+    const max = maxPrice ? Number(maxPrice) : null;
     return data.products.filter((p) => {
-      const matchesCat = !categoryFilter || p.categoryId === Number(categoryFilter);
-      if (!matchesCat) return false;
-      if (!term) return true;
-      return (
-        p.name.toLowerCase().includes(term) ||
-        (p.internalCode ?? "").toLowerCase().includes(term) ||
-        (p.manualCode ?? "").toLowerCase().includes(term) ||
-        (p.barcode ?? "").toLowerCase().includes(term)
-      );
+      if (categoryFilter && p.categoryId !== Number(categoryFilter)) return false;
+      if (brandFilter && p.brandId !== Number(brandFilter)) return false;
+      if (supplierFilter && p.supplierId !== Number(supplierFilter)) return false;
+      if (statusFilter && p.status !== statusFilter) return false;
+      if (min != null && p.price < min) return false;
+      if (max != null && p.price > max) return false;
+      if (term) {
+        const matchesTerm =
+          p.name.toLowerCase().includes(term) ||
+          (p.internalCode ?? "").toLowerCase().includes(term) ||
+          (p.manualCode ?? "").toLowerCase().includes(term) ||
+          (p.barcode ?? "").toLowerCase().includes(term) ||
+          (p.shelfLocation ?? "").toLowerCase().includes(term);
+        if (!matchesTerm) return false;
+      }
+      return true;
     });
-  }, [data, search, categoryFilter]);
+  }, [data, search, categoryFilter, brandFilter, supplierFilter, statusFilter, minPrice, maxPrice]);
+
+  const filtersActive =
+    !!search || !!categoryFilter || !!brandFilter || !!supplierFilter || !!statusFilter || !!minPrice || !!maxPrice;
+
+  const clearFilters = () => {
+    setSearch("");
+    setCategoryFilter("");
+    setBrandFilter("");
+    setSupplierFilter("");
+    setStatusFilter("");
+    setMinPrice("");
+    setMaxPrice("");
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -119,18 +147,15 @@ export function ProductsPage() {
             />
           </div>
 
-          <Card class="p-4">
-            <div class="flex flex-col gap-3 sm:flex-row">
-              <div class="relative flex-1">
-                <Search size={16} class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
-                <Input
-                  class="pl-9"
-                  placeholder="Buscar por nombre, código interno o código de barras..."
-                  value={search}
-                  onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
-                />
-              </div>
-              <Select class="sm:w-56" value={categoryFilter} onChange={(e) => setCategoryFilter((e.target as HTMLSelectElement).value)}>
+          <FilterBar active={filtersActive} onClear={clearFilters} shown={filtered.length} total={data.products.length}>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <SearchInput
+                class="sm:col-span-2 lg:col-span-3"
+                placeholder="Buscar por nombre, código interno, código de barras o estante..."
+                value={search}
+                onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
+              />
+              <Select value={categoryFilter} onChange={(e) => setCategoryFilter((e.target as HTMLSelectElement).value)}>
                 <option value="">Todas las categorías</option>
                 {data.categories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -138,8 +163,48 @@ export function ProductsPage() {
                   </option>
                 ))}
               </Select>
+              <Select value={brandFilter} onChange={(e) => setBrandFilter((e.target as HTMLSelectElement).value)}>
+                <option value="">Todas las marcas</option>
+                {data.brands.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </Select>
+              <Select value={supplierFilter} onChange={(e) => setSupplierFilter((e.target as HTMLSelectElement).value)}>
+                <option value="">Todos los proveedores</option>
+                {data.suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+              <Select value={statusFilter} onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}>
+                <option value="">Cualquier estado</option>
+                {(Object.keys(stockStatusLabel) as StockStatus[]).map((s) => (
+                  <option key={s} value={s}>
+                    {stockStatusLabel[s]}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                type="number"
+                min="0"
+                step="1000"
+                placeholder="Precio mínimo"
+                value={minPrice}
+                onInput={(e) => setMinPrice((e.target as HTMLInputElement).value)}
+              />
+              <Input
+                type="number"
+                min="0"
+                step="1000"
+                placeholder="Precio máximo"
+                value={maxPrice}
+                onInput={(e) => setMaxPrice((e.target as HTMLInputElement).value)}
+              />
             </div>
-          </Card>
+          </FilterBar>
 
           <Card>
             {filtered.length === 0 ? (
@@ -170,7 +235,7 @@ export function ProductsPage() {
                   </thead>
                   <tbody>
                     {filtered.map((p) => (
-                      <tr key={p.id} class="border-b border-border-soft last:border-0 hover:bg-white/[0.02]">
+                      <tr key={p.id} class="border-b border-border-soft last:border-0 hover:bg-hover">
                         <td class="px-6 py-3.5">
                           <div class="font-medium text-fg">{p.name}</div>
                           <div class="text-xs text-faint">
@@ -251,7 +316,7 @@ function IconAction({
       aria-label={label}
       onClick={onClick}
       class={
-        "rounded-md p-1.5 text-muted transition-colors hover:bg-white/[0.06] " +
+        "rounded-md p-1.5 text-muted transition-colors hover:bg-subtle " +
         (danger ? "hover:text-red-400" : "hover:text-fg")
       }
     >

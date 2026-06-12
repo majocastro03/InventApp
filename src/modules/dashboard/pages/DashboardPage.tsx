@@ -81,7 +81,7 @@ export function DashboardPage() {
               />
               <div class="flex flex-col gap-1 px-3 py-3">
                 {data.movements.slice(0, 6).map((m) => (
-                  <div key={m.id} class="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-white/[0.03]">
+                  <div key={m.id} class="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-hover">
                     <div class="min-w-0 flex-1">
                       <div class="truncate text-sm font-medium text-fg">{m.productName}</div>
                       <div class="text-xs text-faint">{formatDateTime(m.createdAt)}</div>

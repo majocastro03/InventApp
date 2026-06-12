@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { Modal } from "@/shared/components/ui/Modal";
 import { Button } from "@/shared/components/ui/Button";
 import { Field, Input, Select } from "@/shared/components/ui/Field";
+import { CurrencyInput } from "@/shared/components/ui/CurrencyInput";
 import { useToast } from "@/shared/components/ui/Toast";
 import { todayISO } from "@/shared/utils/format";
 import type { Brand, Category, NewProduct, Supplier } from "@/shared/db/schema";
@@ -78,6 +79,9 @@ export function ProductFormModal({ open, onClose, product, categories, brands, s
 
   const set = (key: keyof FormState) => (e: Event) =>
     setForm((prev) => ({ ...prev, [key]: (e.target as HTMLInputElement).value }));
+
+  const setRaw = (key: keyof FormState) => (raw: string) =>
+    setForm((prev) => ({ ...prev, [key]: raw }));
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -166,11 +170,11 @@ export function ProductFormModal({ open, onClose, product, categories, brands, s
         </Field>
 
         <Field label="Precio de venta (COP)">
-          <Input type="number" min="0" step="100" value={form.price} onInput={set("price")} placeholder="0" />
+          <CurrencyInput value={form.price} onValueChange={setRaw("price")} />
         </Field>
 
         <Field label="Costo (COP)">
-          <Input type="number" min="0" step="100" value={form.cost} onInput={set("cost")} placeholder="0" />
+          <CurrencyInput value={form.cost} onValueChange={setRaw("cost")} />
         </Field>
 
         <Field label="Cantidad disponible">

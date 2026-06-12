@@ -3,6 +3,8 @@ import { useEffect, useState } from "preact/hooks";
 import { Boxes } from "lucide-preact";
 import "@/styles/global.css";
 import { ToastProvider } from "@/shared/components/ui/Toast";
+import { AuthProvider } from "@/shared/auth/AuthContext";
+import { ThemeProvider } from "@/shared/theme/ThemeContext";
 import { Spinner } from "@/shared/components/ui/Spinner";
 import { AppRouter } from "@/app/router";
 import { initDb } from "@/shared/db/client";
@@ -43,9 +45,16 @@ function Root() {
 
   return (
     <ToastProvider>
-      <AppRouter />
+      <AuthProvider>
+        <AppRouter />
+      </AuthProvider>
     </ToastProvider>
   );
 }
 
-render(<Root />, document.getElementById("root")!);
+render(
+  <ThemeProvider>
+    <Root />
+  </ThemeProvider>,
+  document.getElementById("root")!,
+);
