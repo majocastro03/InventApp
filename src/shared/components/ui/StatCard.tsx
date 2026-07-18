@@ -18,17 +18,31 @@ interface StatCardProps {
   hint?: ComponentChildren;
   icon: LucideIcon;
   tone?: Tone;
+  /** Si se pasa, la card se vuelve un enlace navegable a esta ruta. */
+  href?: string;
 }
 
-export function StatCard({ label, value, hint, icon: Icon, tone = "blue" }: StatCardProps) {
-  return (
-    <div class="rounded-xl border border-border bg-panel p-5">
+export function StatCard({ label, value, hint, icon: Icon, tone = "blue", href }: StatCardProps) {
+  const content = (
+    <>
       <div class="flex items-start justify-between">
         <span class="text-sm text-muted">{label}</span>
         <Icon size={20} class={cn("shrink-0", iconTones[tone])} />
       </div>
       <div class="mt-3 text-3xl font-semibold tracking-tight text-fg">{value}</div>
       {hint ? <div class="mt-1.5 text-xs text-faint">{hint}</div> : null}
-    </div>
+    </>
   );
+
+  const base = "rounded-xl border border-border bg-panel p-5";
+
+  if (href) {
+    return (
+      <a href={href} class={cn(base, "block transition-colors hover:border-accent/60 hover:bg-hover")}>
+        {content}
+      </a>
+    );
+  }
+
+  return <div class={base}>{content}</div>;
 }

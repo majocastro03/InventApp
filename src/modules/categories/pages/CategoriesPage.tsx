@@ -6,6 +6,7 @@ import { Button } from "@/shared/components/ui/Button";
 import { Modal } from "@/shared/components/ui/Modal";
 import { Field, Input, Select, Textarea } from "@/shared/components/ui/Field";
 import { FilterBar, SearchInput } from "@/shared/components/Filters";
+import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { Badge } from "@/shared/components/ui/Badge";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
@@ -14,6 +15,8 @@ import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
 import type { Category } from "@/shared/db/schema";
 import { listProducts } from "@/modules/products/services/productService";
+import { ImportButton } from "@/modules/imports/components/ImportButton";
+import { categoriesImporter } from "@/modules/imports/importers";
 import { listCategories, createCategory, updateCategory, deleteCategory } from "../services/categoryService";
 
 export function CategoriesPage() {
@@ -33,12 +36,19 @@ export function CategoriesPage() {
   const [saving, setSaving] = useState(false);
 
   const [search, setSearch] = useState("");
+  const [letter, setLetter] = useState("");
   const [usageFilter, setUsageFilter] = useState("");
+
+  const initials = useMemo(
+    () => new Set((data?.categories ?? []).map((c) => initialOf(c.name))),
+    [data],
+  );
 
   const filtered = useMemo(() => {
     if (!data) return [];
     const term = search.trim().toLowerCase();
     return data.categories.filter((c) => {
+      if (letter && initialOf(c.name) !== letter) return false;
       const count = data.counts.get(c.id) ?? 0;
       if (usageFilter === "with" && count === 0) return false;
       if (usageFilter === "without" && count > 0) return false;
@@ -47,11 +57,12 @@ export function CategoriesPage() {
       }
       return true;
     });
-  }, [data, search, usageFilter]);
+  }, [data, search, letter, usageFilter]);
 
-  const filtersActive = !!search || !!usageFilter;
+  const filtersActive = !!search || !!letter || !!usageFilter;
   const clearFilters = () => {
     setSearch("");
+    setLetter("");
     setUsageFilter("");
   };
 
@@ -120,10 +131,13 @@ export function CategoriesPage() {
         title="Categorías"
         subtitle="Organiza los productos por tipo"
         action={
-          <Button onClick={openCreate}>
-            <Plus size={16} />
-            Agregar Categoría
-          </Button>
+          <div class="flex items-center gap-2">
+            <ImportButton importer={categoriesImporter} onImported={reload} />
+            <Button onClick={openCreate}>
+              <Plus size={16} />
+              Agregar Categoría
+            </Button>
+          </div>
         }
       />
 
@@ -144,6 +158,7 @@ export function CategoriesPage() {
                 <option value="without">Sin productos</option>
               </Select>
             </div>
+            <AlphabetFilter value={letter} onChange={setLetter} available={initials} />
           </FilterBar>
 
           <Card>

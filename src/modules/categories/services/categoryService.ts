@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/shared/db/client";
-import { categories, products, type Category, type NewCategory } from "@/shared/db/schema";
+import { categories, products, supplierCategories, type Category, type NewCategory } from "@/shared/db/schema";
 
 export function listCategories(): Promise<Category[]> {
   return db.select().from(categories).orderBy(asc(categories.name));
@@ -22,5 +22,6 @@ export async function countProductsInCategory(id: number): Promise<number> {
 }
 
 export async function deleteCategory(id: number): Promise<void> {
+  await db.delete(supplierCategories).where(eq(supplierCategories.categoryId, id));
   await db.delete(categories).where(eq(categories.id, id));
 }

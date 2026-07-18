@@ -1,13 +1,16 @@
 import { useState } from "preact/hooks";
-import { Boxes, LogIn } from "lucide-preact";
+import { LogIn } from "lucide-preact";
 import { Button } from "@/shared/components/ui/Button";
 import { Field, Input } from "@/shared/components/ui/Field";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useAuth } from "@/shared/auth/AuthContext";
+import { useTheme } from "@/shared/theme/ThemeContext";
 
 export function LoginPage() {
   const toast = useToast();
   const { login } = useAuth();
+  const { theme } = useTheme();
+  const logoSrc = theme === "dark" ? "/logo-white.svg" : "/logo-dark.svg";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -34,8 +37,8 @@ export function LoginPage() {
     <div class="flex h-screen w-screen items-center justify-center bg-bg px-4 text-fg">
       <div class="w-full max-w-sm">
         <div class="mb-8 flex flex-col items-center gap-3">
-          <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 shadow-lg shadow-blue-600/20">
-            <Boxes size={30} class="text-white" />
+          <div class="h-14 w-14 overflow-hidden rounded-2xl">
+            <img src={logoSrc} alt="InventApp" class="h-full w-full object-contain" />
           </div>
           <div class="text-center">
             <div class="text-xl font-semibold tracking-tight">InventApp</div>

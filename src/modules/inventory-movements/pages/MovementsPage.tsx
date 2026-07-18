@@ -1,10 +1,11 @@
 import { useMemo, useState } from "preact/hooks";
-import { Plus, ArrowLeftRight } from "lucide-preact";
+import { Plus, ArrowLeftRight, Download } from "lucide-preact";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { Card } from "@/shared/components/ui/Card";
 import { Button } from "@/shared/components/ui/Button";
 import { Field, Input, Select } from "@/shared/components/ui/Field";
 import { FilterBar, SearchInput } from "@/shared/components/Filters";
+import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { useAsync } from "@/shared/hooks/useAsync";
@@ -14,10 +15,13 @@ import { listProducts } from "@/modules/products/services/productService";
 import { listMovements } from "../services/movementService";
 import { MovementBadge, signedQty } from "../components/MovementBadge";
 import { MovementFormModal } from "../components/MovementFormModal";
+import { MovementsExportModal } from "../components/MovementsExportModal";
 
 export function MovementsPage() {
   const [open, setOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [letter, setLetter] = useState("");
   const [typeFilter, setTypeFilter] = useState<"" | MovementType>("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -27,10 +31,16 @@ export function MovementsPage() {
     return { movements, products };
   }, []);
 
+  const initials = useMemo(
+    () => new Set((data?.movements ?? []).map((m) => initialOf(m.productName))),
+    [data],
+  );
+
   const filtered = useMemo(() => {
     if (!data) return [];
     const term = search.trim().toLowerCase();
     return data.movements.filter((m) => {
+      if (letter && initialOf(m.productName) !== letter) return false;
       if (typeFilter && m.type !== typeFilter) return false;
       const day = (m.createdAt ?? "").slice(0, 10);
       if (dateFrom && day < dateFrom) return false;
@@ -42,11 +52,12 @@ export function MovementsPage() {
       }
       return true;
     });
-  }, [data, search, typeFilter, dateFrom, dateTo]);
+  }, [data, search, letter, typeFilter, dateFrom, dateTo]);
 
-  const filtersActive = !!search || !!typeFilter || !!dateFrom || !!dateTo;
+  const filtersActive = !!search || !!letter || !!typeFilter || !!dateFrom || !!dateTo;
   const clearFilters = () => {
     setSearch("");
+    setLetter("");
     setTypeFilter("");
     setDateFrom("");
     setDateTo("");
@@ -58,10 +69,16 @@ export function MovementsPage() {
         title="Movimientos"
         subtitle="Entradas, salidas y ajustes de stock"
         action={
-          <Button onClick={() => setOpen(true)} disabled={!data || data.products.length === 0}>
-            <Plus size={16} />
-            Registrar Movimiento
-          </Button>
+          <div class="flex items-center gap-2">
+            <Button variant="secondary" onClick={() => setExportOpen(true)} disabled={!data}>
+              <Download size={16} />
+              Descargar Excel
+            </Button>
+            <Button onClick={() => setOpen(true)} disabled={!data || data.products.length === 0}>
+              <Plus size={16} />
+              Registrar Movimiento
+            </Button>
+          </div>
         }
       />
 
@@ -71,18 +88,21 @@ export function MovementsPage() {
         <div class="flex flex-col gap-6">
           <FilterBar active={filtersActive} onClear={clearFilters} shown={filtered.length} total={data.movements.length}>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <SearchInput
-                class="sm:col-span-2"
-                placeholder="Buscar por producto o nota..."
-                value={search}
-                onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
-              />
-              <Select value={typeFilter} onChange={(e) => setTypeFilter((e.target as HTMLSelectElement).value as "" | MovementType)}>
-                <option value="">Todos los tipos</option>
-                <option value="in">Entradas</option>
-                <option value="out">Salidas</option>
-                <option value="adjustment">Ajustes</option>
-              </Select>
+              <Field label="Buscar" class="sm:col-span-2">
+                <SearchInput
+                  placeholder="Buscar por producto o nota..."
+                  value={search}
+                  onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
+                />
+              </Field>
+              <Field label="Tipo de movimiento">
+                <Select value={typeFilter} onChange={(e) => setTypeFilter((e.target as HTMLSelectElement).value as "" | MovementType)}>
+                  <option value="">Todos los tipos</option>
+                  <option value="in">Entradas</option>
+                  <option value="out">Salidas</option>
+                  <option value="adjustment">Ajustes</option>
+                </Select>
+              </Field>
               <div class="grid grid-cols-2 gap-2">
                 <Field label="Desde">
                   <Input type="date" value={dateFrom} onInput={(e) => setDateFrom((e.target as HTMLInputElement).value)} />
@@ -92,6 +112,7 @@ export function MovementsPage() {
                 </Field>
               </div>
             </div>
+            <AlphabetFilter value={letter} onChange={setLetter} available={initials} />
           </FilterBar>
 
           <Card>
@@ -145,6 +166,12 @@ export function MovementsPage() {
         onClose={() => setOpen(false)}
         products={data?.products ?? []}
         onSaved={reload}
+      />
+
+      <MovementsExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        movements={data?.movements ?? []}
       />
     </div>
   );

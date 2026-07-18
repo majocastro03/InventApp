@@ -12,6 +12,12 @@ export const db = drizzle(
   { schema },
 );
 
+/** Run a raw SQL statement on the active executor (used for maintenance like VACUUM INTO). */
+export async function execRaw(sql: string): Promise<void> {
+  const exec = await getExecutor();
+  await exec.exec(sql);
+}
+
 let initPromise: Promise<void> | null = null;
 
 /** Ensure the schema exists and the default admin user is present. Safe to call repeatedly. */

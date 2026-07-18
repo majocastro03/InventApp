@@ -1,24 +1,30 @@
 import { useLocation } from "preact-iso";
-import { Boxes } from "lucide-preact";
 import { navItems } from "@/app/nav";
 import { cn } from "@/shared/utils/cn";
+import { useTheme } from "@/shared/theme/ThemeContext";
+import { useAuth } from "@/shared/auth/AuthContext";
 
 export function Sidebar() {
   const { path } = useLocation();
+  const { theme } = useTheme();
+  const { user } = useAuth();
+  const logoSrc = theme === "dark" ? "/logo-white.svg" : "/logo-dark.svg";
+
+  const items = navItems.filter((item) => !item.adminOnly || user?.role === "admin");
 
   const isActive = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
   return (
     <aside class="flex h-full w-60 shrink-0 flex-col border-r border-border bg-sidebar">
       <div class="flex h-16 items-center gap-2.5 px-5">
-        <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 shadow-lg shadow-blue-600/20">
-          <Boxes size={20} class="text-white" />
+        <div class="h-9 w-9 overflow-hidden rounded-lg">
+          <img src={logoSrc} alt="InventApp" class="h-full w-full object-contain" />
         </div>
         <span class="text-lg font-semibold tracking-tight text-fg">InventApp</span>
       </div>
 
       <nav class="flex flex-1 flex-col gap-1 px-3 py-3">
-        {navItems.map((item) => {
+        {items.map((item) => {
           const active = isActive(item.href);
           const Icon = item.icon;
           return (
@@ -40,8 +46,7 @@ export function Sidebar() {
       </nav>
 
       <div class="border-t border-border px-5 py-4 text-xs text-faint">
-        InventApp · v0.1.0
-        <div class="mt-0.5">Taller de maquinaria pesada</div>
+        InventApp · v{__APP_VERSION__}
       </div>
     </aside>
   );

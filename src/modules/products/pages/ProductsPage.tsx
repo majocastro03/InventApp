@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { useLocation } from "preact-iso";
-import { Plus, Package, AlertTriangle, Wallet, Pencil, Printer, Trash2 } from "lucide-preact";
+import { Plus, Package, Cpu, AlertTriangle, Wallet, Pencil, Printer, Trash2, type LucideIcon } from "lucide-preact";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { StatCard } from "@/shared/components/ui/StatCard";
 import { Card } from "@/shared/components/ui/Card";
@@ -9,22 +9,60 @@ import { Button } from "@/shared/components/ui/Button";
 import { Badge } from "@/shared/components/ui/Badge";
 import { Input, Select } from "@/shared/components/ui/Field";
 import { FilterBar, SearchInput } from "@/shared/components/Filters";
+import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
-import { formatCurrency, formatCurrencyCompact } from "@/shared/utils/format";
+import { formatCurrency, formatCurrencyCompact, formatNumber } from "@/shared/utils/format";
+import { unitShort, toUnit } from "@/shared/utils/units";
 import { stockStatusLabel, stockStatusTone, type StockStatus } from "@/shared/utils/stock";
+import type { InventoryKind } from "@/shared/db/schema";
 import { listCategories } from "@/modules/categories/services/categoryService";
 import { listBrands } from "@/modules/brands/services/brandService";
 import { listSuppliers } from "@/modules/suppliers/services/supplierService";
+import { ImportButton } from "@/modules/imports/components/ImportButton";
+import { productsImporter } from "@/modules/imports/importers";
 import { listProducts, computeStats, deleteProduct } from "../services/productService";
 import type { ProductView } from "../types";
 import { ProductFormModal } from "../components/ProductFormModal";
 import { PrintLabelModal } from "../components/PrintLabelModal";
 
-export function ProductsPage() {
+interface ScreenConfig {
+  title: string;
+  subtitle: string;
+  addLabel: string;
+  emptyDescription: string;
+  icon: LucideIcon;
+  showImport: boolean;
+}
+
+const CONFIG: Record<InventoryKind, ScreenConfig> = {
+  general: {
+    title: "Inventario",
+    subtitle: "Gestión de productos y stock",
+    addLabel: "Agregar Producto",
+    emptyDescription: "Aún no has registrado productos.",
+    icon: Package,
+    showImport: true,
+  },
+  electronica: {
+    title: "Electrónica",
+    subtitle: "Inventario independiente de productos de electrónica",
+    addLabel: "Agregar Producto",
+    emptyDescription: "Aún no has registrado productos de electrónica.",
+    icon: Cpu,
+    showImport: false,
+  },
+};
+
+interface ProductsScreenProps {
+  inventory: InventoryKind;
+}
+
+export function ProductsScreen({ inventory }: ProductsScreenProps) {
+  const cfg = CONFIG[inventory];
   const toast = useToast();
   const { query } = useLocation();
 
@@ -32,7 +70,8 @@ export function ProductsPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [brandFilter, setBrandFilter] = useState<string>("");
   const [supplierFilter, setSupplierFilter] = useState<string>("");
-  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>(query.estado ?? "");
+  const [letterFilter, setLetterFilter] = useState<string>("");
   const [minPrice, setMinPrice] = useState<string>("");
   const [maxPrice, setMaxPrice] = useState<string>("");
 
@@ -45,17 +84,26 @@ export function ProductsPage() {
     if (query.q !== undefined) setSearch(query.q);
   }, [query.q]);
 
+  useEffect(() => {
+    if (query.estado !== undefined) setStatusFilter(query.estado);
+  }, [query.estado]);
+
   const { data, loading, reload } = useAsync(async () => {
     const [products, categories, brands, suppliers] = await Promise.all([
-      listProducts(),
+      listProducts(inventory),
       listCategories(),
       listBrands(),
       listSuppliers(),
     ]);
     return { products, categories, brands, suppliers };
-  }, []);
+  }, [inventory]);
 
   const stats = useMemo(() => (data ? computeStats(data.products) : null), [data]);
+
+  const initials = useMemo(
+    () => new Set((data?.products ?? []).map((p) => initialOf(p.name))),
+    [data],
+  );
 
   const filtered = useMemo(() => {
     if (!data) return [];
@@ -67,11 +115,13 @@ export function ProductsPage() {
       if (brandFilter && p.brandId !== Number(brandFilter)) return false;
       if (supplierFilter && p.supplierId !== Number(supplierFilter)) return false;
       if (statusFilter && p.status !== statusFilter) return false;
-      if (min != null && p.price < min) return false;
-      if (max != null && p.price > max) return false;
+      if (letterFilter && initialOf(p.name) !== letterFilter) return false;
+      if (min != null && p.finalPrice < min) return false;
+      if (max != null && p.finalPrice > max) return false;
       if (term) {
         const matchesTerm =
           p.name.toLowerCase().includes(term) ||
+          (p.description ?? "").toLowerCase().includes(term) ||
           (p.internalCode ?? "").toLowerCase().includes(term) ||
           (p.manualCode ?? "").toLowerCase().includes(term) ||
           (p.barcode ?? "").toLowerCase().includes(term) ||
@@ -80,10 +130,10 @@ export function ProductsPage() {
       }
       return true;
     });
-  }, [data, search, categoryFilter, brandFilter, supplierFilter, statusFilter, minPrice, maxPrice]);
+  }, [data, search, categoryFilter, brandFilter, supplierFilter, statusFilter, letterFilter, minPrice, maxPrice]);
 
   const filtersActive =
-    !!search || !!categoryFilter || !!brandFilter || !!supplierFilter || !!statusFilter || !!minPrice || !!maxPrice;
+    !!search || !!categoryFilter || !!brandFilter || !!supplierFilter || !!statusFilter || !!letterFilter || !!minPrice || !!maxPrice;
 
   const clearFilters = () => {
     setSearch("");
@@ -91,6 +141,7 @@ export function ProductsPage() {
     setBrandFilter("");
     setSupplierFilter("");
     setStatusFilter("");
+    setLetterFilter("");
     setMinPrice("");
     setMaxPrice("");
   };
@@ -121,13 +172,16 @@ export function ProductsPage() {
   return (
     <div>
       <PageHeader
-        title="Inventario"
-        subtitle="Gestión de productos y stock"
+        title={cfg.title}
+        subtitle={cfg.subtitle}
         action={
-          <Button onClick={openCreate}>
-            <Plus size={16} />
-            Agregar Producto
-          </Button>
+          <div class="flex items-center gap-2">
+            {cfg.showImport ? <ImportButton importer={productsImporter} onImported={reload} /> : null}
+            <Button onClick={openCreate}>
+              <Plus size={16} />
+              {cfg.addLabel}
+            </Button>
+          </div>
         }
       />
 
@@ -136,8 +190,14 @@ export function ProductsPage() {
       ) : (
         <div class="flex flex-col gap-6">
           <div class="grid grid-cols-1 gap-5 sm:grid-cols-3">
-            <StatCard label="Total Productos" value={stats.totalProducts} icon={Package} tone="blue" />
-            <StatCard label="Bajo Stock" value={stats.lowStockCount} hint="Requieren reposición" icon={AlertTriangle} tone="amber" />
+            <StatCard label="Total Productos" value={stats.totalProducts} icon={cfg.icon} tone="blue" />
+            <StatCard
+              label="Bajo Stock"
+              value={stats.lowStockCount + stats.criticalCount}
+              hint="Requieren reposición"
+              icon={AlertTriangle}
+              tone="amber"
+            />
             <StatCard
               label="Valor Inventario"
               value={formatCurrencyCompact(stats.inventoryValue)}
@@ -148,74 +208,78 @@ export function ProductsPage() {
           </div>
 
           <FilterBar active={filtersActive} onClear={clearFilters} shown={filtered.length} total={data.products.length}>
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <SearchInput
-                class="sm:col-span-2 lg:col-span-3"
-                placeholder="Buscar por nombre, código interno, código de barras o estante..."
-                value={search}
-                onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
-              />
-              <Select value={categoryFilter} onChange={(e) => setCategoryFilter((e.target as HTMLSelectElement).value)}>
-                <option value="">Todas las categorías</option>
-                {data.categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-              <Select value={brandFilter} onChange={(e) => setBrandFilter((e.target as HTMLSelectElement).value)}>
-                <option value="">Todas las marcas</option>
-                {data.brands.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </Select>
-              <Select value={supplierFilter} onChange={(e) => setSupplierFilter((e.target as HTMLSelectElement).value)}>
-                <option value="">Todos los proveedores</option>
-                {data.suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </Select>
-              <Select value={statusFilter} onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}>
-                <option value="">Cualquier estado</option>
-                {(Object.keys(stockStatusLabel) as StockStatus[]).map((s) => (
-                  <option key={s} value={s}>
-                    {stockStatusLabel[s]}
-                  </option>
-                ))}
-              </Select>
-              <Input
-                type="number"
-                min="0"
-                step="1000"
-                placeholder="Precio mínimo"
-                value={minPrice}
-                onInput={(e) => setMinPrice((e.target as HTMLInputElement).value)}
-              />
-              <Input
-                type="number"
-                min="0"
-                step="1000"
-                placeholder="Precio máximo"
-                value={maxPrice}
-                onInput={(e) => setMaxPrice((e.target as HTMLInputElement).value)}
-              />
+            <div class="flex flex-col gap-3">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <SearchInput
+                  class="sm:col-span-2 lg:col-span-3"
+                  placeholder="Buscar por nombre, descripción, código o estante..."
+                  value={search}
+                  onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
+                />
+                <Select value={categoryFilter} onChange={(e) => setCategoryFilter((e.target as HTMLSelectElement).value)}>
+                  <option value="">Todas las categorías</option>
+                  {data.categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+                <Select value={brandFilter} onChange={(e) => setBrandFilter((e.target as HTMLSelectElement).value)}>
+                  <option value="">Todas las marcas</option>
+                  {data.brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+                <Select value={supplierFilter} onChange={(e) => setSupplierFilter((e.target as HTMLSelectElement).value)}>
+                  <option value="">Todos los proveedores</option>
+                  {data.suppliers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+                <Select value={statusFilter} onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}>
+                  <option value="">Cualquier estado</option>
+                  {(Object.keys(stockStatusLabel) as StockStatus[]).map((s) => (
+                    <option key={s} value={s}>
+                      {stockStatusLabel[s]}
+                    </option>
+                  ))}
+                </Select>
+                <Input
+                  type="number"
+                  min="0"
+                  step="1000"
+                  placeholder="Precio mínimo"
+                  value={minPrice}
+                  onInput={(e) => setMinPrice((e.target as HTMLInputElement).value)}
+                />
+                <Input
+                  type="number"
+                  min="0"
+                  step="1000"
+                  placeholder="Precio máximo"
+                  value={maxPrice}
+                  onInput={(e) => setMaxPrice((e.target as HTMLInputElement).value)}
+                />
+              </div>
+
+              <AlphabetFilter value={letterFilter} onChange={setLetterFilter} available={initials} />
             </div>
           </FilterBar>
 
           <Card>
             {filtered.length === 0 ? (
               <EmptyState
-                icon={Package}
+                icon={cfg.icon}
                 title="Sin productos"
-                description={search || categoryFilter ? "No hay productos que coincidan con el filtro." : "Aún no has registrado productos."}
+                description={filtersActive ? "No hay productos que coincidan con el filtro." : cfg.emptyDescription}
                 action={
                   <Button onClick={openCreate}>
                     <Plus size={16} />
-                    Agregar Producto
+                    {cfg.addLabel}
                   </Button>
                 }
               />
@@ -234,39 +298,66 @@ export function ProductsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.map((p) => (
-                      <tr key={p.id} class="border-b border-border-soft last:border-0 hover:bg-hover">
-                        <td class="px-6 py-3.5">
-                          <div class="font-medium text-fg">{p.name}</div>
-                          <div class="text-xs text-faint">
-                            {p.internalCode ?? "—"}
-                            {p.shelfLocation ? ` · Estante ${p.shelfLocation}` : ""}
-                          </div>
-                        </td>
-                        <td class="px-6 py-3.5 text-muted">{p.categoryName ?? "—"}</td>
-                        <td class="px-6 py-3.5 text-muted">{p.brandName ?? "—"}</td>
-                        <td class="px-6 py-3.5 text-center tabular-nums text-fg">
-                          {p.quantity} <span class="text-faint">/ {p.minStock}</span>
-                        </td>
-                        <td class="px-6 py-3.5 text-right tabular-nums text-fg">{formatCurrency(p.price)}</td>
-                        <td class="px-6 py-3.5 text-center">
-                          <Badge tone={stockStatusTone[p.status]}>{stockStatusLabel[p.status]}</Badge>
-                        </td>
-                        <td class="px-6 py-3.5">
-                          <div class="flex items-center justify-end gap-1">
-                            <IconAction label="Editar" onClick={() => openEdit(p)}>
-                              <Pencil size={16} />
-                            </IconAction>
-                            <IconAction label="Imprimir etiqueta" onClick={() => setPrinting(p)}>
-                              <Printer size={16} />
-                            </IconAction>
-                            <IconAction label="Eliminar" danger onClick={() => setToDelete(p)}>
-                              <Trash2 size={16} />
-                            </IconAction>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                    {filtered.map((p) => {
+                      const u = toUnit(p.unit);
+                      return (
+                        <tr key={p.id} class="border-b border-border-soft last:border-0 hover:bg-hover">
+                          <td class="px-6 py-3.5">
+                            <div class="flex items-center gap-3">
+                              {p.image ? (
+                                <img
+                                  src={p.image}
+                                  alt={p.name}
+                                  class="h-10 w-10 shrink-0 rounded-md border border-border-soft object-cover"
+                                />
+                              ) : null}
+                              <div>
+                                <div class="font-medium text-fg">{p.name}</div>
+                                <div class="text-xs text-faint">
+                                  {p.internalCode ?? "—"}
+                                  {p.shelfLocation ? ` · Estante ${p.shelfLocation}` : ""}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="px-6 py-3.5 text-muted">{p.categoryName ?? "—"}</td>
+                          <td class="px-6 py-3.5 text-muted">{p.brandName ?? "—"}</td>
+                          <td class="px-6 py-3.5 text-center tabular-nums text-fg">
+                            {formatNumber(p.quantity)} {unitShort[u]}{" "}
+                            <span class="text-faint">/ {formatNumber(p.minStock)}</span>
+                          </td>
+                          <td class="px-6 py-3.5 text-right tabular-nums text-fg">
+                            {formatCurrency(p.finalPrice)}
+                            {p.discountAmount > 0 ? (
+                              <div class="text-xs text-faint">
+                                <span class="line-through">{formatCurrency(p.price)}</span>{" "}
+                                <span class="text-emerald-400">
+                                  {p.discountType === "percent"
+                                    ? `-${formatNumber(p.discountPercent)}%`
+                                    : `- ${formatCurrency(p.discountFixed)}`}
+                                </span>
+                              </div>
+                            ) : null}
+                          </td>
+                          <td class="px-6 py-3.5 text-center">
+                            <Badge tone={stockStatusTone[p.status]}>{stockStatusLabel[p.status]}</Badge>
+                          </td>
+                          <td class="px-6 py-3.5">
+                            <div class="flex items-center justify-end gap-1">
+                              <IconAction label="Editar" onClick={() => openEdit(p)}>
+                                <Pencil size={16} />
+                              </IconAction>
+                              <IconAction label="Imprimir etiqueta" onClick={() => setPrinting(p)}>
+                                <Printer size={16} />
+                              </IconAction>
+                              <IconAction label="Eliminar" danger onClick={() => setToDelete(p)}>
+                                <Trash2 size={16} />
+                              </IconAction>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -282,6 +373,7 @@ export function ProductsPage() {
         categories={data?.categories ?? []}
         brands={data?.brands ?? []}
         suppliers={data?.suppliers ?? []}
+        inventory={inventory}
         onSaved={reload}
       />
 
@@ -297,6 +389,10 @@ export function ProductsPage() {
       />
     </div>
   );
+}
+
+export function ProductsPage() {
+  return <ProductsScreen inventory="general" />;
 }
 
 function IconAction({

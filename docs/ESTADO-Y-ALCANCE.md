@@ -1,6 +1,8 @@
 # InventApp — Estado del proyecto y alcance
 
 > Última actualización: 2026-06-11
+>
+> Ver también: [`CAMBIOS.md`](./CAMBIOS.md) (registro de cambios) y [`PUBLICAR-VERSION.md`](./PUBLICAR-VERSION.md) (cómo publicar una nueva versión).
 
 ## Objetivo
 

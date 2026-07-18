@@ -3,8 +3,13 @@ import { Plus, Trash2 } from "lucide-preact";
 import { Modal } from "@/shared/components/ui/Modal";
 import { Button } from "@/shared/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/shared/components/ui/Field";
+import { CurrencyInput } from "@/shared/components/ui/CurrencyInput";
+import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
+import { ImageInput } from "@/shared/components/ui/ImageInput";
 import { useToast } from "@/shared/components/ui/Toast";
+import { cn } from "@/shared/utils/cn";
 import { formatCurrency, todayISO } from "@/shared/utils/format";
+import { discountAmountFor, type DiscountConfig, type DiscountType } from "@/shared/utils/discount";
 import type { RemanufactureStatus } from "@/shared/db/schema";
 import type { ProductView } from "@/modules/products/types";
 import {
@@ -36,9 +41,15 @@ interface FormState {
   employeeName: string;
   laborCost: string;
   salePrice: string;
+  profitPct: string;
+  discountActive: boolean;
+  discountType: DiscountType;
+  discountPercent: string;
+  discountFixed: string;
   status: string;
   entryDate: string;
   notes: string;
+  image: string | null;
 }
 
 const emptyForm = (): FormState => ({
@@ -47,9 +58,15 @@ const emptyForm = (): FormState => ({
   employeeName: "",
   laborCost: "",
   salePrice: "",
+  profitPct: "",
+  discountActive: false,
+  discountType: "percent",
+  discountPercent: "0",
+  discountFixed: "",
   status: "in_process",
   entryDate: todayISO(),
   notes: "",
+  image: null,
 });
 
 const fromRemanufacture = (r: RemanufactureView): FormState => ({
@@ -58,9 +75,15 @@ const fromRemanufacture = (r: RemanufactureView): FormState => ({
   employeeName: r.employeeName ?? "",
   laborCost: String(r.laborCost),
   salePrice: String(r.salePrice),
+  profitPct: r.profitPercent ? String(r.profitPercent) : "",
+  discountActive: r.discountActive,
+  discountType: r.discountType,
+  discountPercent: String(r.discountPercent ?? 0),
+  discountFixed: r.discountFixed ? String(r.discountFixed) : "",
   status: r.status,
   entryDate: r.entryDate ?? "",
   notes: r.notes ?? "",
+  image: r.image ?? null,
 });
 
 export function RemanufactureFormModal({ open, onClose, remanufacture, products, onSaved }: RemanufactureFormModalProps) {
@@ -104,6 +127,10 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
   const set = (key: keyof FormState) => (e: Event) =>
     setForm((prev) => ({ ...prev, [key]: (e.target as HTMLInputElement).value }));
 
+  // Para CurrencyInput: recibe los dígitos crudos y los guarda tal cual.
+  const setVal = (key: keyof FormState) => (raw: string) =>
+    setForm((prev) => ({ ...prev, [key]: raw }));
+
   const setRow = (key: number, patch: Partial<MaterialRow>) =>
     setMaterials((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
@@ -126,6 +153,29 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
   const num = (v: string) => Number(v) || 0;
   const materialsCost = materials.reduce((sum, m) => sum + num(m.quantity) * num(m.unitCost), 0);
   const totalCost = materialsCost + num(form.laborCost);
+  const salePrice = num(form.salePrice);
+  const discountConfig: DiscountConfig = {
+    active: form.discountActive,
+    type: form.discountType,
+    percent: num(form.discountPercent),
+    fixed: num(form.discountFixed),
+  };
+  const discountAmount = discountAmountFor(salePrice, discountConfig);
+  const finalSale = Math.max(0, salePrice - discountAmount);
+  const profit = finalSale - totalCost;
+  // El precio de venta final (con descuento) no puede quedar por debajo del costo total.
+  const belowCost = salePrice > 0 && finalSale < totalCost;
+
+  // Calcular el precio de venta a partir del margen de ganancia sobre el costo total.
+  const applyMargin = () => {
+    if (totalCost <= 0) {
+      toast.error("Primero registra el costo (materiales y/o mano de obra)");
+      return;
+    }
+    const pct = num(form.profitPct);
+    const computed = Math.round(totalCost * (1 + pct / 100));
+    setForm((prev) => ({ ...prev, salePrice: String(computed) }));
+  };
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -148,14 +198,29 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
       return;
     }
 
+    if (belowCost) {
+      toast.error(
+        form.discountActive
+          ? "El descuento deja el precio de venta por debajo del costo total"
+          : "El precio de venta no puede ser menor al costo total (materiales + mano de obra)",
+      );
+      return;
+    }
+
     const payload: RemanufactureInput = {
       name: form.name.trim(),
       baseProductId: form.baseProductId ? Number(form.baseProductId) : null,
       employeeName: form.employeeName.trim() || null,
       laborCost: num(form.laborCost),
       salePrice: num(form.salePrice),
+      profitPercent: num(form.profitPct),
+      discountActive: form.discountActive,
+      discountType: form.discountType,
+      discountPercent: num(form.discountPercent),
+      discountFixed: num(form.discountFixed),
       status: form.status as RemanufactureStatus,
       notes: form.notes.trim() || null,
+      image: form.image,
       entryDate: form.entryDate || null,
       materials: cleanMaterials,
     };
@@ -199,20 +264,33 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
     >
       <form class="flex flex-col gap-5" onSubmit={submit}>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Foto del producto remanufacturado" class="sm:col-span-2">
+            <ImageInput
+              value={form.image}
+              onChange={(img) => setForm((prev) => ({ ...prev, image: img }))}
+              shape="wide"
+              maxSize={480}
+              hint="Opcional. JPG o PNG. Se guarda dentro de la base de datos."
+            />
+          </Field>
+
           <Field label="Nombre del producto remanufacturado" required class="sm:col-span-2">
             <Input value={form.name} onInput={set("name")} placeholder="Ej. Bomba hidráulica reparada" autofocus />
           </Field>
 
-          <Field label="Producto base (opcional)" hint="Pieza original del inventario que se remanufactura">
-            <Select value={form.baseProductId} onChange={set("baseProductId")}>
-              <option value="">— Sin producto base —</option>
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          {/* Etiqueta a mano (no Field): el buscador es interactivo y un <label> reenviaría los clics. */}
+          <div class="flex flex-col gap-1.5">
+            <span class="text-xs font-medium text-muted">Producto base (opcional)</span>
+            <SearchableSelect
+              options={products.map((p) => ({ id: p.id, label: p.name }))}
+              value={form.baseProductId ? Number(form.baseProductId) : null}
+              onChange={(id) => setForm((prev) => ({ ...prev, baseProductId: id ? String(id) : "" }))}
+              placeholder="— Sin producto base —"
+              clearLabel="— Sin producto base —"
+              searchPlaceholder="Buscar producto..."
+            />
+            <span class="text-xs text-faint">Pieza original del inventario que se remanufactura</span>
+          </div>
 
           <Field label="Empleado que realiza la reparación">
             <Input value={form.employeeName} onInput={set("employeeName")} placeholder="Ej. Carlos Ruiz" />
@@ -255,14 +333,14 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
               </div>
               {materials.map((m) => (
                 <div key={m.key} class="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.4fr_72px_110px_110px_32px] sm:items-center">
-                  <Select value={m.productId} onChange={(e) => onPickProduct(m.key, (e.target as HTMLSelectElement).value)}>
-                    <option value="">— Material manual —</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </Select>
+                  <SearchableSelect
+                    options={products.map((p) => ({ id: p.id, label: p.name }))}
+                    value={m.productId ? Number(m.productId) : null}
+                    onChange={(id) => onPickProduct(m.key, id ? String(id) : "")}
+                    placeholder="— Material manual —"
+                    clearLabel="— Material manual —"
+                    searchPlaceholder="Buscar producto..."
+                  />
                   <Input
                     value={m.description}
                     onInput={(e) => setRow(m.key, { description: (e.target as HTMLInputElement).value })}
@@ -276,14 +354,10 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
                     value={m.quantity}
                     onInput={(e) => setRow(m.key, { quantity: (e.target as HTMLInputElement).value })}
                   />
-                  <Input
-                    type="number"
-                    min="0"
-                    step="100"
+                  <CurrencyInput
                     class="text-right"
                     value={m.unitCost}
-                    onInput={(e) => setRow(m.key, { unitCost: (e.target as HTMLInputElement).value })}
-                    placeholder="0"
+                    onValueChange={(raw) => setRow(m.key, { unitCost: raw })}
                   />
                   <span class="px-1 text-right text-sm tabular-nums text-fg">
                     {formatCurrency(num(m.quantity) * num(m.unitCost))}
@@ -305,12 +379,72 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Mano de obra (COP)" hint="Valor del trabajo del empleado">
-            <Input type="number" min="0" step="100" value={form.laborCost} onInput={set("laborCost")} placeholder="0" />
+            <CurrencyInput value={form.laborCost} onValueChange={setVal("laborCost")} />
           </Field>
 
-          <Field label="Precio de venta (COP)">
-            <Input type="number" min="0" step="100" value={form.salePrice} onInput={set("salePrice")} placeholder="0" />
+          <Field label="Margen de ganancia (%)" hint="Calcula el precio de venta sobre el costo total">
+            <div class="flex gap-2">
+              <Input
+                type="number"
+                min="0"
+                step="1"
+                class="flex-1"
+                value={form.profitPct}
+                onInput={set("profitPct")}
+                placeholder="Ej. 10"
+              />
+              <Button type="button" variant="secondary" onClick={applyMargin} disabled={totalCost <= 0}>
+                Calcular
+              </Button>
+            </div>
           </Field>
+
+          <Field
+            label="Precio de venta (COP)"
+            class="sm:col-span-2"
+            hint="No puede ser menor al costo total (materiales + mano de obra)"
+            error={
+              belowCost
+                ? form.discountActive
+                  ? "Con el descuento, el precio final queda por debajo del costo total"
+                  : "El precio de venta no puede ser menor al costo total"
+                : undefined
+            }
+          >
+            <CurrencyInput value={form.salePrice} onValueChange={setVal("salePrice")} />
+          </Field>
+
+          {/* Descuento: activo/inactivo, por porcentaje o monto fijo. */}
+          <div class="flex flex-col gap-3 rounded-lg border border-border bg-panel-2 p-3 sm:col-span-2">
+            <label class="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                class="h-4 w-4 accent-accent"
+                checked={form.discountActive}
+                onChange={(e) => setForm((prev) => ({ ...prev, discountActive: (e.target as HTMLInputElement).checked }))}
+              />
+              <span class="text-sm font-medium text-fg">Aplicar descuento</span>
+            </label>
+            {form.discountActive ? (
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Tipo de descuento">
+                  <Select value={form.discountType} onChange={set("discountType")}>
+                    <option value="percent">Porcentaje (%)</option>
+                    <option value="amount">Monto fijo (COP)</option>
+                  </Select>
+                </Field>
+                {form.discountType === "percent" ? (
+                  <Field label="Descuento (%)" hint="0 a 100">
+                    <Input type="number" min="0" max="100" step="0.5" value={form.discountPercent} onInput={set("discountPercent")} placeholder="0" />
+                  </Field>
+                ) : (
+                  <Field label="Descuento (COP)">
+                    <CurrencyInput value={form.discountFixed} onValueChange={setVal("discountFixed")} />
+                  </Field>
+                )}
+              </div>
+            ) : null}
+          </div>
 
           <Field label="Notas" class="sm:col-span-2">
             <Textarea value={form.notes} onInput={set("notes")} placeholder="Detalles de la reparación, repuestos pendientes, etc." />
@@ -330,6 +464,30 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
             <span class="text-fg">Costo total</span>
             <span class="tabular-nums text-accent">{formatCurrency(totalCost)}</span>
           </div>
+          {form.discountActive && salePrice > 0 ? (
+            <>
+              <div class="mt-1 flex items-center justify-between border-t border-border pt-2 text-muted">
+                <span>Precio de venta</span>
+                <span class="tabular-nums text-fg">{formatCurrency(salePrice)}</span>
+              </div>
+              <div class="flex items-center justify-between text-muted">
+                <span>Descuento</span>
+                <span class="tabular-nums text-fg">− {formatCurrency(discountAmount)}</span>
+              </div>
+              <div class="flex items-center justify-between text-muted">
+                <span>Precio de venta final</span>
+                <span class="tabular-nums text-fg">{formatCurrency(finalSale)}</span>
+              </div>
+            </>
+          ) : null}
+          {salePrice > 0 ? (
+            <div class="flex items-center justify-between text-muted">
+              <span>Ganancia (venta final − costo total)</span>
+              <span class={cn("tabular-nums", profit < 0 ? "text-red-400" : "text-emerald-400")}>
+                {formatCurrency(profit)}
+              </span>
+            </div>
+          ) : null}
         </div>
       </form>
     </Modal>

@@ -1,10 +1,12 @@
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/shared/db/client";
-import { products, categories, brands, suppliers, inventoryMovements, type NewProduct } from "@/shared/db/schema";
+import { products, categories, brands, suppliers, inventoryMovements, type InventoryKind, type NewProduct } from "@/shared/db/schema";
 import { stockStatus } from "@/shared/utils/stock";
-import type { ProductView, InventoryStats } from "../types";
+import { discountAmountFor } from "@/shared/utils/discount";
+import { productDiscount, type ProductView, type InventoryStats } from "../types";
 
-export async function listProducts(): Promise<ProductView[]> {
+/** Lista los productos; si se pasa `inventory` filtra por ese inventario. */
+export async function listProducts(inventory?: InventoryKind): Promise<ProductView[]> {
   const [rows, cats, brs, sups] = await Promise.all([
     db.select().from(products).orderBy(asc(products.name)),
     db.select().from(categories),
@@ -15,20 +17,29 @@ export async function listProducts(): Promise<ProductView[]> {
   const brandMap = new Map(brs.map((b) => [b.id, b.name]));
   const supMap = new Map(sups.map((s) => [s.id, s.name]));
 
-  return rows.map((r) => ({
-    ...r,
-    categoryName: r.categoryId != null ? catMap.get(r.categoryId) ?? null : null,
-    brandName: r.brandId != null ? brandMap.get(r.brandId) ?? null : null,
-    supplierName: r.supplierId != null ? supMap.get(r.supplierId) ?? null : null,
-    status: stockStatus(r.quantity, r.minStock),
-  }));
+  const filtered = inventory ? rows.filter((r) => (r.inventory ?? "general") === inventory) : rows;
+
+  return filtered.map((r) => {
+    const discountAmount = discountAmountFor(r.price, productDiscount(r));
+    const finalPrice = Math.max(0, r.price - discountAmount);
+    return {
+      ...r,
+      categoryName: r.categoryId != null ? catMap.get(r.categoryId) ?? null : null,
+      brandName: r.brandId != null ? brandMap.get(r.brandId) ?? null : null,
+      supplierName: r.supplierId != null ? supMap.get(r.supplierId) ?? null : null,
+      status: stockStatus(r.quantity, r.minStock),
+      discountAmount,
+      finalPrice,
+    };
+  });
 }
 
 export function computeStats(rows: ProductView[]): InventoryStats {
   return {
     totalProducts: rows.length,
-    lowStockCount: rows.filter((r) => r.quantity <= r.minStock).length,
-    inventoryValue: rows.reduce((sum, r) => sum + r.price * r.quantity, 0),
+    lowStockCount: rows.filter((r) => r.status === "low").length,
+    criticalCount: rows.filter((r) => r.status === "critical").length,
+    inventoryValue: rows.reduce((sum, r) => sum + r.finalPrice * r.quantity, 0),
     totalCost: rows.reduce((sum, r) => sum + r.cost * r.quantity, 0),
   };
 }

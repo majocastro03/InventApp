@@ -1,4 +1,5 @@
 import { Badge, type BadgeTone } from "@/shared/components/ui/Badge";
+import { formatNumber } from "@/shared/utils/format";
 import type { MovementType } from "@/shared/db/schema";
 
 export const movementLabel: Record<MovementType, string> = {
@@ -18,5 +19,5 @@ export function MovementBadge({ type }: { type: MovementType }) {
 }
 
 export function signedQty(quantity: number): string {
-  return quantity > 0 ? `+${quantity}` : `${quantity}`;
+  return quantity > 0 ? `+${formatNumber(quantity)}` : formatNumber(quantity);
 }

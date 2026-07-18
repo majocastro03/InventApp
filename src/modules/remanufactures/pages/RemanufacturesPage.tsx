@@ -8,6 +8,7 @@ import { Button } from "@/shared/components/ui/Button";
 import { Badge } from "@/shared/components/ui/Badge";
 import { Field, Input, Select } from "@/shared/components/ui/Field";
 import { FilterBar, SearchInput } from "@/shared/components/Filters";
+import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
@@ -23,6 +24,7 @@ export function RemanufacturesPage() {
   const toast = useToast();
 
   const [search, setSearch] = useState<string>("");
+  const [letter, setLetter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [employeeFilter, setEmployeeFilter] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -43,10 +45,16 @@ export function RemanufacturesPage() {
     return [...new Set(data.remanufactures.map((r) => r.employeeName).filter((n): n is string => !!n))].sort();
   }, [data]);
 
+  const initials = useMemo(
+    () => new Set((data?.remanufactures ?? []).map((r) => initialOf(r.name))),
+    [data],
+  );
+
   const filtered = useMemo(() => {
     if (!data) return [];
     const term = search.trim().toLowerCase();
     return data.remanufactures.filter((r) => {
+      if (letter && initialOf(r.name) !== letter) return false;
       if (statusFilter && r.status !== statusFilter) return false;
       if (employeeFilter && r.employeeName !== employeeFilter) return false;
       const day = (r.entryDate ?? "").slice(0, 10);
@@ -61,11 +69,12 @@ export function RemanufacturesPage() {
       }
       return true;
     });
-  }, [data, search, statusFilter, employeeFilter, dateFrom, dateTo]);
+  }, [data, search, letter, statusFilter, employeeFilter, dateFrom, dateTo]);
 
-  const filtersActive = !!search || !!statusFilter || !!employeeFilter || !!dateFrom || !!dateTo;
+  const filtersActive = !!search || !!letter || !!statusFilter || !!employeeFilter || !!dateFrom || !!dateTo;
   const clearFilters = () => {
     setSearch("");
+    setLetter("");
     setStatusFilter("");
     setEmployeeFilter("");
     setDateFrom("");
@@ -139,19 +148,23 @@ export function RemanufacturesPage() {
                 value={search}
                 onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
               />
-              <Select value={statusFilter} onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}>
-                <option value="">Cualquier estado</option>
-                <option value="in_process">En proceso</option>
-                <option value="finished">Terminado</option>
-              </Select>
-              <Select value={employeeFilter} onChange={(e) => setEmployeeFilter((e.target as HTMLSelectElement).value)}>
-                <option value="">Todos los empleados</option>
-                {employees.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
+              <Field label="Estado">
+                <Select value={statusFilter} onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}>
+                  <option value="">Cualquier estado</option>
+                  <option value="in_process">En proceso</option>
+                  <option value="finished">Terminado</option>
+                </Select>
+              </Field>
+              <Field label="Empleado">
+                <Select value={employeeFilter} onChange={(e) => setEmployeeFilter((e.target as HTMLSelectElement).value)}>
+                  <option value="">Todos los empleados</option>
+                  {employees.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
               <div class="grid grid-cols-2 gap-2">
                 <Field label="Desde">
                   <Input type="date" value={dateFrom} onInput={(e) => setDateFrom((e.target as HTMLInputElement).value)} />
@@ -161,6 +174,7 @@ export function RemanufacturesPage() {
                 </Field>
               </div>
             </div>
+            <AlphabetFilter value={letter} onChange={setLetter} available={initials} />
           </FilterBar>
 
           <Card>
@@ -186,6 +200,7 @@ export function RemanufacturesPage() {
                       <th class="px-6 py-3 text-center font-medium">Materiales</th>
                       <th class="px-6 py-3 text-right font-medium">Mano de obra</th>
                       <th class="px-6 py-3 text-right font-medium">Costo total</th>
+                      <th class="px-6 py-3 text-right font-medium">Precio venta</th>
                       <th class="px-6 py-3 text-center font-medium">Estado</th>
                       <th class="px-6 py-3 text-right font-medium">Acciones</th>
                     </tr>
@@ -194,13 +209,25 @@ export function RemanufacturesPage() {
                     {filtered.map((r) => (
                       <tr key={r.id} class="border-b border-border-soft last:border-0 hover:bg-hover">
                         <td class="px-6 py-3.5">
-                          <div class="font-medium text-fg">{r.name}</div>
-                          <div class="text-xs text-faint">{r.baseProductName ? `Base: ${r.baseProductName}` : "—"}</div>
+                          <div class="flex items-center gap-3">
+                            {r.image ? (
+                              <img
+                                src={r.image}
+                                alt={r.name}
+                                class="h-10 w-10 shrink-0 rounded-md border border-border-soft bg-white object-contain"
+                              />
+                            ) : null}
+                            <div>
+                              <div class="font-medium text-fg">{r.name}</div>
+                              <div class="text-xs text-faint">{r.baseProductName ? `Base: ${r.baseProductName}` : "—"}</div>
+                            </div>
+                          </div>
                         </td>
                         <td class="px-6 py-3.5 text-muted">{r.employeeName ?? "—"}</td>
                         <td class="px-6 py-3.5 text-center tabular-nums text-muted">{r.materials.length}</td>
                         <td class="px-6 py-3.5 text-right tabular-nums text-muted">{formatCurrency(r.laborCost)}</td>
                         <td class="px-6 py-3.5 text-right tabular-nums text-fg">{formatCurrency(r.totalCost)}</td>
+                        <td class="px-6 py-3.5 text-right tabular-nums text-emerald-400">{formatCurrency(r.salePrice)}</td>
                         <td class="px-6 py-3.5 text-center">
                           {r.status === "finished" ? (
                             <Badge tone="success">Terminado</Badge>

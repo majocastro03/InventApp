@@ -6,6 +6,7 @@ import { Button } from "@/shared/components/ui/Button";
 import { Modal } from "@/shared/components/ui/Modal";
 import { Field, Input, Select } from "@/shared/components/ui/Field";
 import { FilterBar, SearchInput } from "@/shared/components/Filters";
+import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { Badge } from "@/shared/components/ui/Badge";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
@@ -14,6 +15,8 @@ import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
 import type { Brand } from "@/shared/db/schema";
 import { listProducts } from "@/modules/products/services/productService";
+import { ImportButton } from "@/modules/imports/components/ImportButton";
+import { brandsImporter } from "@/modules/imports/importers";
 import { listBrands, createBrand, updateBrand, deleteBrand } from "../services/brandService";
 
 export function BrandsPage() {
@@ -32,23 +35,31 @@ export function BrandsPage() {
   const [saving, setSaving] = useState(false);
 
   const [search, setSearch] = useState("");
+  const [letter, setLetter] = useState("");
   const [usageFilter, setUsageFilter] = useState("");
+
+  const initials = useMemo(
+    () => new Set((data?.brands ?? []).map((b) => initialOf(b.name))),
+    [data],
+  );
 
   const filtered = useMemo(() => {
     if (!data) return [];
     const term = search.trim().toLowerCase();
     return data.brands.filter((b) => {
+      if (letter && initialOf(b.name) !== letter) return false;
       const count = data.counts.get(b.id) ?? 0;
       if (usageFilter === "with" && count === 0) return false;
       if (usageFilter === "without" && count > 0) return false;
       if (term) return b.name.toLowerCase().includes(term);
       return true;
     });
-  }, [data, search, usageFilter]);
+  }, [data, search, letter, usageFilter]);
 
-  const filtersActive = !!search || !!usageFilter;
+  const filtersActive = !!search || !!letter || !!usageFilter;
   const clearFilters = () => {
     setSearch("");
+    setLetter("");
     setUsageFilter("");
   };
 
@@ -104,10 +115,13 @@ export function BrandsPage() {
         title="Marcas"
         subtitle="Fabricantes y marcas de los repuestos"
         action={
-          <Button onClick={() => { setEditing(null); setOpen(true); }}>
-            <Plus size={16} />
-            Agregar Marca
-          </Button>
+          <div class="flex items-center gap-2">
+            <ImportButton importer={brandsImporter} onImported={reload} />
+            <Button onClick={() => { setEditing(null); setOpen(true); }}>
+              <Plus size={16} />
+              Agregar Marca
+            </Button>
+          </div>
         }
       />
 
@@ -128,6 +142,7 @@ export function BrandsPage() {
                 <option value="without">Sin productos</option>
               </Select>
             </div>
+            <AlphabetFilter value={letter} onChange={setLetter} available={initials} />
           </FilterBar>
 
           <Card>

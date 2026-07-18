@@ -6,6 +6,7 @@ import {
   products,
   type RemanufactureStatus,
 } from "@/shared/db/schema";
+import type { DiscountType } from "@/shared/utils/discount";
 import type { RemanufactureView, RemanufactureStats } from "../types";
 
 export interface MaterialInput {
@@ -21,8 +22,14 @@ export interface RemanufactureInput {
   employeeName: string | null;
   laborCost: number;
   salePrice: number;
+  profitPercent: number;
+  discountActive: boolean;
+  discountType: DiscountType;
+  discountPercent: number;
+  discountFixed: number;
   status: RemanufactureStatus;
   notes: string | null;
+  image: string | null;
   entryDate: string | null;
   materials: MaterialInput[];
 }
@@ -88,8 +95,14 @@ export async function createRemanufacture(input: RemanufactureInput): Promise<vo
       materialsCost,
       totalCost,
       salePrice: input.salePrice,
+      profitPercent: input.profitPercent,
+      discountActive: input.discountActive,
+      discountType: input.discountType,
+      discountPercent: input.discountPercent,
+      discountFixed: input.discountFixed,
       status: input.status,
       notes: input.notes,
+      image: input.image,
       entryDate: input.entryDate,
     })
     .returning();
@@ -108,8 +121,14 @@ export async function updateRemanufacture(id: number, input: RemanufactureInput)
       materialsCost,
       totalCost,
       salePrice: input.salePrice,
+      profitPercent: input.profitPercent,
+      discountActive: input.discountActive,
+      discountType: input.discountType,
+      discountPercent: input.discountPercent,
+      discountFixed: input.discountFixed,
       status: input.status,
       notes: input.notes,
+      image: input.image,
       entryDate: input.entryDate,
     })
     .where(eq(remanufactures.id, id));
