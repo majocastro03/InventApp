@@ -101,10 +101,12 @@ VALUES ('jperez', '<hash-sha256>', 'Juan Pérez', 'user');
 ## Generar el instalable
 
 ```powershell
-npm run tauri build
+npm run tauri build -- --bundles nsis
 ```
 
-El instalable (MSI / NSIS) queda en `src-tauri/target/release/bundle/`.
+El instalador queda en `src-tauri/target/release/bundle/nsis/InventApp_X.Y.Z_x64-setup.exe`. Ese es el archivo que se entrega — **no** el `inventapp.exe` suelto de `src-tauri/target/release/`, que es el binario sin instalador.
+
+Para publicar una versión nueva a un usuario que ya tiene la app instalada, seguir [Cómo publicar una nueva versión](docs/PUBLICAR-VERSION.md).
 
 ---
 
@@ -114,7 +116,9 @@ El instalable (MSI / NSIS) queda en `src-tauri/target/release/bundle/`.
 |--------|--------|
 | `npm run build` | Typecheck (`tsc`) + build de producción del frontend |
 | `npm run preview` | Sirve el build de producción del frontend |
+| `npm run version:bump` | Muestra la versión actual; con `-- patch` / `minor` / `major` / `X.Y.Z` la sube en los 3 archivos |
 | `npx tsc --noEmit` | Verificación de tipos |
+| `npx tauri icon app-icon.svg` | Regenera los iconos de `src-tauri/icons/` desde el logo |
 
 ---
 
@@ -156,3 +160,6 @@ docs/                   # documentación del proyecto
 ## Documentación
 
 - [Estado del proyecto y alcance](docs/ESTADO-Y-ALCANCE.md)
+- [Cómo publicar una nueva versión](docs/PUBLICAR-VERSION.md) — generar el instalador, versionado, actualizar una instalación existente sin perder datos
+- [Respaldos en Google Drive](docs/RESPALDOS-GOOGLE-DRIVE.md)
+- [Registro de cambios](docs/CAMBIOS.md)

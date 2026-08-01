@@ -1,6 +1,6 @@
 [package]
 name = "inventapp"
-version = "1.0.0"
+version = "1.0.1"
 description = "InventApp: Software de Inventario para Taller"
 authors = ["María José Romero"]
 edition = "2021"

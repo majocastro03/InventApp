@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { useLocation } from "preact-iso";
-import { Plus, Package, Cpu, AlertTriangle, Wallet, Pencil, Printer, Trash2, type LucideIcon } from "lucide-preact";
+import { Plus, Package, Cpu, AlertTriangle, Wallet, Eye, Pencil, Printer, Trash2, type LucideIcon } from "lucide-preact";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { StatCard } from "@/shared/components/ui/StatCard";
 import { Card } from "@/shared/components/ui/Card";
@@ -27,7 +27,11 @@ import { productsImporter } from "@/modules/imports/importers";
 import { listProducts, computeStats, deleteProduct } from "../services/productService";
 import type { ProductView } from "../types";
 import { ProductFormModal } from "../components/ProductFormModal";
+import { ProductDetailModal } from "../components/ProductDetailModal";
 import { PrintLabelModal } from "../components/PrintLabelModal";
+
+/** Valor especial del filtro de estante para los productos sin ubicación asignada. */
+const NO_SHELF = "__sin_estante__";
 
 interface ScreenConfig {
   title: string;
@@ -70,6 +74,7 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [brandFilter, setBrandFilter] = useState<string>("");
   const [supplierFilter, setSupplierFilter] = useState<string>("");
+  const [shelfFilter, setShelfFilter] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>(query.estado ?? "");
   const [letterFilter, setLetterFilter] = useState<string>("");
   const [minPrice, setMinPrice] = useState<string>("");
@@ -77,6 +82,7 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ProductView | null>(null);
+  const [viewing, setViewing] = useState<ProductView | null>(null);
   const [printing, setPrinting] = useState<ProductView | null>(null);
   const [toDelete, setToDelete] = useState<ProductView | null>(null);
 
@@ -105,6 +111,19 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
     [data],
   );
 
+  // Estantes existentes (sin repetir, ignorando mayúsculas) para alimentar el filtro.
+  const shelves = useMemo(() => {
+    const byKey = new Map<string, string>();
+    let hasNone = false;
+    for (const p of data?.products ?? []) {
+      const shelf = (p.shelfLocation ?? "").trim();
+      if (!shelf) hasNone = true;
+      else if (!byKey.has(shelf.toLowerCase())) byKey.set(shelf.toLowerCase(), shelf);
+    }
+    const list = [...byKey.values()].sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
+    return { list, hasNone };
+  }, [data]);
+
   const filtered = useMemo(() => {
     if (!data) return [];
     const term = search.trim().toLowerCase();
@@ -114,6 +133,10 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
       if (categoryFilter && p.categoryId !== Number(categoryFilter)) return false;
       if (brandFilter && p.brandId !== Number(brandFilter)) return false;
       if (supplierFilter && p.supplierId !== Number(supplierFilter)) return false;
+      if (shelfFilter) {
+        const shelf = (p.shelfLocation ?? "").trim();
+        if (shelfFilter === NO_SHELF ? !!shelf : shelf.toLowerCase() !== shelfFilter.toLowerCase()) return false;
+      }
       if (statusFilter && p.status !== statusFilter) return false;
       if (letterFilter && initialOf(p.name) !== letterFilter) return false;
       if (min != null && p.finalPrice < min) return false;
@@ -130,16 +153,25 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
       }
       return true;
     });
-  }, [data, search, categoryFilter, brandFilter, supplierFilter, statusFilter, letterFilter, minPrice, maxPrice]);
+  }, [data, search, categoryFilter, brandFilter, supplierFilter, shelfFilter, statusFilter, letterFilter, minPrice, maxPrice]);
 
   const filtersActive =
-    !!search || !!categoryFilter || !!brandFilter || !!supplierFilter || !!statusFilter || !!letterFilter || !!minPrice || !!maxPrice;
+    !!search ||
+    !!categoryFilter ||
+    !!brandFilter ||
+    !!supplierFilter ||
+    !!shelfFilter ||
+    !!statusFilter ||
+    !!letterFilter ||
+    !!minPrice ||
+    !!maxPrice;
 
   const clearFilters = () => {
     setSearch("");
     setCategoryFilter("");
     setBrandFilter("");
     setSupplierFilter("");
+    setShelfFilter("");
     setStatusFilter("");
     setLetterFilter("");
     setMinPrice("");
@@ -240,6 +272,15 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                     </option>
                   ))}
                 </Select>
+                <Select value={shelfFilter} onChange={(e) => setShelfFilter((e.target as HTMLSelectElement).value)}>
+                  <option value="">Todos los estantes</option>
+                  {shelves.list.map((s) => (
+                    <option key={s} value={s}>
+                      Estante {s}
+                    </option>
+                  ))}
+                  {shelves.hasNone ? <option value={NO_SHELF}>Sin estante asignado</option> : null}
+                </Select>
                 <Select value={statusFilter} onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}>
                   <option value="">Cualquier estado</option>
                   {(Object.keys(stockStatusLabel) as StockStatus[]).map((s) => (
@@ -291,6 +332,7 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                       <th class="px-6 py-3 font-medium">Producto</th>
                       <th class="px-6 py-3 font-medium">Categoría</th>
                       <th class="px-6 py-3 font-medium">Marca</th>
+                      <th class="px-6 py-3 text-center font-medium">Estante</th>
                       <th class="px-6 py-3 text-center font-medium">Stock</th>
                       <th class="px-6 py-3 text-right font-medium">Precio</th>
                       <th class="px-6 py-3 text-center font-medium">Estado</th>
@@ -313,15 +355,19 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                               ) : null}
                               <div>
                                 <div class="font-medium text-fg">{p.name}</div>
-                                <div class="text-xs text-faint">
-                                  {p.internalCode ?? "—"}
-                                  {p.shelfLocation ? ` · Estante ${p.shelfLocation}` : ""}
-                                </div>
+                                <div class="text-xs text-faint">{p.internalCode ?? "—"}</div>
                               </div>
                             </div>
                           </td>
                           <td class="px-6 py-3.5 text-muted">{p.categoryName ?? "—"}</td>
                           <td class="px-6 py-3.5 text-muted">{p.brandName ?? "—"}</td>
+                          <td class="px-6 py-3.5 text-center">
+                            {p.shelfLocation ? (
+                              <Badge tone="neutral">{p.shelfLocation}</Badge>
+                            ) : (
+                              <span class="text-faint">—</span>
+                            )}
+                          </td>
                           <td class="px-6 py-3.5 text-center tabular-nums text-fg">
                             {formatNumber(p.quantity)} {unitShort[u]}{" "}
                             <span class="text-faint">/ {formatNumber(p.minStock)}</span>
@@ -344,6 +390,9 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                           </td>
                           <td class="px-6 py-3.5">
                             <div class="flex items-center justify-end gap-1">
+                              <IconAction label="Ver detalle" onClick={() => setViewing(p)}>
+                                <Eye size={16} />
+                              </IconAction>
                               <IconAction label="Editar" onClick={() => openEdit(p)}>
                                 <Pencil size={16} />
                               </IconAction>
@@ -375,6 +424,20 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
         suppliers={data?.suppliers ?? []}
         inventory={inventory}
         onSaved={reload}
+      />
+
+      <ProductDetailModal
+        open={viewing != null}
+        onClose={() => setViewing(null)}
+        product={viewing}
+        onEdit={(p) => {
+          setViewing(null);
+          openEdit(p);
+        }}
+        onPrint={(p) => {
+          setViewing(null);
+          setPrinting(p);
+        }}
       />
 
       <PrintLabelModal open={printing != null} onClose={() => setPrinting(null)} product={printing} />
