@@ -110,6 +110,18 @@ Para publicar una versión nueva a un usuario que ya tiene la app instalada, seg
 
 ---
 
+## Diagnóstico en un equipo instalado (registros)
+
+La app de escritorio escribe un log con los errores y las acciones importantes. Es la única forma de averiguar por qué algo falló en el equipo de un usuario, porque los release no traen consola de desarrollador:
+
+```
+%LOCALAPPDATA%\com.majocastrox.inventapp\logs\inventapp.log
+```
+
+En el equipo se llega en dos clics desde **Configuración → Registros de la aplicación → Abrir carpeta de registros**. Detalle completo (formato de las líneas, qué se registra, rotación y cómo rastrear una falla reportada) en [Registros (logs)](docs/REGISTROS.md).
+
+---
+
 ## Otros scripts
 
 | Script | Acción |
@@ -162,4 +174,5 @@ docs/                   # documentación del proyecto
 - [Estado del proyecto y alcance](docs/ESTADO-Y-ALCANCE.md)
 - [Cómo publicar una nueva versión](docs/PUBLICAR-VERSION.md) — generar el instalador, versionado, actualizar una instalación existente sin perder datos
 - [Respaldos en Google Drive](docs/RESPALDOS-GOOGLE-DRIVE.md)
+- [Registros (logs)](docs/REGISTROS.md) — dónde queda el log, cómo leerlo y cómo rastrear una falla en el equipo de un usuario
 - [Registro de cambios](docs/CAMBIOS.md)

@@ -12,6 +12,7 @@ import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { Badge } from "@/shared/components/ui/Badge";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
+import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
@@ -57,6 +58,9 @@ const emptyForm = (): SupplierForm => ({
 });
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Filas por página de la tabla. */
+const PAGE_SIZE = 10;
 
 const PERSON_LABEL: Record<SupplierPersonType, string> = { natural: "Natural", juridica: "Jurídica" };
 
@@ -136,6 +140,8 @@ export function SuppliersPage() {
       return true;
     });
   }, [data, search, letter, personFilter, docFilter, usageFilter, categoryFilter]);
+
+  const { page, setPage, pageCount, slice } = usePagination(filtered, PAGE_SIZE);
 
   const filtersActive = !!search || !!letter || !!personFilter || !!docFilter || !!usageFilter || !!categoryFilter;
   const clearFilters = () => {
@@ -316,7 +322,7 @@ export function SuppliersPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((s) => {
+                  {slice.map((s) => {
                     const cats = supplierCategoryNames(s.id);
                     return (
                       <tr key={s.id} class="border-b border-border-soft last:border-0 hover:bg-hover">
@@ -371,6 +377,18 @@ export function SuppliersPage() {
               </table>
               </div>
             )}
+            {filtered.length > 0 ? (
+              <div class="border-t border-border px-6 py-3">
+                <Pagination
+                  page={page}
+                  pageCount={pageCount}
+                  total={filtered.length}
+                  pageSize={PAGE_SIZE}
+                  onPage={setPage}
+                  label="proveedores"
+                />
+              </div>
+            ) : null}
           </Card>
         </div>
       )}

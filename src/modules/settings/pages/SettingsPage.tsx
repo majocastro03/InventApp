@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
-import { Building2, Save } from "lucide-preact";
+import { isTauri } from "@tauri-apps/api/core";
+import { Building2, FolderOpen, Save, ScrollText } from "lucide-preact";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { Card } from "@/shared/components/ui/Card";
 import { Button } from "@/shared/components/ui/Button";
@@ -8,6 +9,8 @@ import { ImageInput } from "@/shared/components/ui/ImageInput";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
+import { describeError } from "@/shared/utils/errors";
+import { logDirPath, openLogFolder } from "@/shared/utils/log";
 import { nitVerificationDigit } from "@/modules/suppliers/nit";
 import { getCompany, saveCompany } from "../services/companyService";
 
@@ -48,6 +51,8 @@ export function SettingsPage() {
   const { data, loading, reload } = useAsync(getCompany, []);
   const [form, setForm] = useState<FormState>(emptyForm());
   const [saving, setSaving] = useState(false);
+  // Ruta del log: solo existe en la app de escritorio.
+  const { data: logDir } = useAsync(() => (isTauri() ? logDirPath() : Promise.resolve(null)), []);
 
   useEffect(() => {
     if (!data) return;
@@ -104,6 +109,15 @@ export function SettingsPage() {
       console.error(err);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const openLogs = async () => {
+    try {
+      await openLogFolder();
+    } catch (err) {
+      console.error("No se pudo abrir la carpeta de registros:", err);
+      toast.error(`No se pudo abrir la carpeta: ${describeError(err)}`);
     }
   };
 
@@ -189,6 +203,43 @@ export function SettingsPage() {
           </form>
         </Card>
       )}
+
+      {/* Registros: sirve para diagnosticar fallas en el equipo del usuario. */}
+      <Card class="mt-6 p-6">
+        <div class="flex flex-col gap-4">
+          <div class="flex items-center gap-2 text-sm font-medium text-fg">
+            <ScrollText size={18} class="text-accent" />
+            Registros de la aplicación
+          </div>
+
+          {isTauri() ? (
+            <>
+              <p class="text-sm text-muted">
+                InventApp guarda un archivo <span class="font-medium text-fg">inventapp.log</span> con los
+                errores y las acciones importantes (movimientos, importaciones, respaldos). Si algo falla en
+                un equipo, este archivo dice por qué.
+              </p>
+              <div class="flex flex-col gap-1.5">
+                <span class="text-xs font-medium text-muted">Carpeta</span>
+                <code class="select-all break-all rounded-lg border border-border bg-panel-2 px-3 py-2 text-xs text-fg">
+                  {logDir ?? "Consultando..."}
+                </code>
+              </div>
+              <div class="flex justify-end">
+                <Button variant="secondary" onClick={openLogs} disabled={!logDir}>
+                  <FolderOpen size={16} />
+                  Abrir carpeta de registros
+                </Button>
+              </div>
+            </>
+          ) : (
+            <p class="text-sm text-muted">
+              El archivo de registros solo existe en la app de escritorio. En el navegador los mensajes
+              quedan en la consola del desarrollador.
+            </p>
+          )}
+        </div>
+      </Card>
     </div>
   );
 }

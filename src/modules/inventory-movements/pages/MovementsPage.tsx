@@ -1,5 +1,5 @@
 import { useMemo, useState } from "preact/hooks";
-import { Plus, ArrowLeftRight, Download } from "lucide-preact";
+import { ArrowDownToLine, ArrowLeftRight, Download, Scale, ShoppingCart } from "lucide-preact";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { Card } from "@/shared/components/ui/Card";
 import { Button } from "@/shared/components/ui/Button";
@@ -8,6 +8,7 @@ import { FilterBar, SearchInput } from "@/shared/components/Filters";
 import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
+import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
 import { useAsync } from "@/shared/hooks/useAsync";
 import { formatDateTime } from "@/shared/utils/format";
 import type { MovementType } from "@/shared/db/schema";
@@ -16,9 +17,17 @@ import { listMovements } from "../services/movementService";
 import { MovementBadge, signedQty } from "../components/MovementBadge";
 import { MovementFormModal } from "../components/MovementFormModal";
 import { MovementsExportModal } from "../components/MovementsExportModal";
+import { SaleModal } from "../components/SaleModal";
+
+/** Movimiento de un solo producto abierto desde el encabezado (la venta tiene su propio modal). */
+type StockModal = "in" | "adjustment";
+
+/** Filas por página de la tabla. */
+const PAGE_SIZE = 10;
 
 export function MovementsPage() {
-  const [open, setOpen] = useState(false);
+  const [stockModal, setStockModal] = useState<StockModal | null>(null);
+  const [saleOpen, setSaleOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [letter, setLetter] = useState("");
@@ -30,6 +39,8 @@ export function MovementsPage() {
     const [movements, products] = await Promise.all([listMovements(), listProducts()]);
     return { movements, products };
   }, []);
+
+  const noProducts = !data || data.products.length === 0;
 
   const initials = useMemo(
     () => new Set((data?.movements ?? []).map((m) => initialOf(m.productName))),
@@ -54,6 +65,8 @@ export function MovementsPage() {
     });
   }, [data, search, letter, typeFilter, dateFrom, dateTo]);
 
+  const { page, setPage, pageCount, slice } = usePagination(filtered, PAGE_SIZE);
+
   const filtersActive = !!search || !!letter || !!typeFilter || !!dateFrom || !!dateTo;
   const clearFilters = () => {
     setSearch("");
@@ -67,16 +80,24 @@ export function MovementsPage() {
     <div>
       <PageHeader
         title="Movimientos"
-        subtitle="Entradas, salidas y ajustes de stock"
+        subtitle="Entradas, ventas y ajustes de stock"
         action={
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center justify-end gap-2">
             <Button variant="secondary" onClick={() => setExportOpen(true)} disabled={!data}>
               <Download size={16} />
               Descargar Excel
             </Button>
-            <Button onClick={() => setOpen(true)} disabled={!data || data.products.length === 0}>
-              <Plus size={16} />
-              Registrar Movimiento
+            <Button variant="secondary" onClick={() => setStockModal("in")} disabled={noProducts}>
+              <ArrowDownToLine size={16} />
+              Entrada
+            </Button>
+            <Button onClick={() => setSaleOpen(true)} disabled={noProducts}>
+              <ShoppingCart size={16} />
+              Venta
+            </Button>
+            <Button variant="secondary" onClick={() => setStockModal("adjustment")} disabled={noProducts}>
+              <Scale size={16} />
+              Ajuste
             </Button>
           </div>
         }
@@ -99,7 +120,7 @@ export function MovementsPage() {
                 <Select value={typeFilter} onChange={(e) => setTypeFilter((e.target as HTMLSelectElement).value as "" | MovementType)}>
                   <option value="">Todos los tipos</option>
                   <option value="in">Entradas</option>
-                  <option value="out">Salidas</option>
+                  <option value="out">Ventas</option>
                   <option value="adjustment">Ajustes</option>
                 </Select>
               </Field>
@@ -135,7 +156,7 @@ export function MovementsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((m) => (
+                  {slice.map((m) => (
                     <tr key={m.id} class="border-b border-border-soft last:border-0 hover:bg-hover">
                       <td class="px-6 py-3.5 whitespace-nowrap text-muted">{formatDateTime(m.createdAt)}</td>
                       <td class="px-6 py-3.5 font-medium text-fg">{m.productName}</td>
@@ -157,13 +178,33 @@ export function MovementsPage() {
                 </tbody>
               </table>
             )}
+            {filtered.length > 0 ? (
+              <div class="border-t border-border px-6 py-3">
+                <Pagination
+                  page={page}
+                  pageCount={pageCount}
+                  total={filtered.length}
+                  pageSize={PAGE_SIZE}
+                  onPage={setPage}
+                  label="movimientos"
+                />
+              </div>
+            ) : null}
           </Card>
         </div>
       )}
 
       <MovementFormModal
-        open={open}
-        onClose={() => setOpen(false)}
+        open={stockModal != null}
+        onClose={() => setStockModal(null)}
+        type={stockModal ?? "in"}
+        products={data?.products ?? []}
+        onSaved={reload}
+      />
+
+      <SaleModal
+        open={saleOpen}
+        onClose={() => setSaleOpen(false)}
         products={data?.products ?? []}
         onSaved={reload}
       />

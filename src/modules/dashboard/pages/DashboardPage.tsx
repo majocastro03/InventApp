@@ -93,7 +93,7 @@ export function DashboardPage() {
             <StatCard
               label="Movimientos Hoy"
               value={movementsToday}
-              hint="Entradas, salidas y ajustes"
+              hint="Entradas, ventas y ajustes"
               icon={ArrowLeftRight}
               tone="purple"
             />

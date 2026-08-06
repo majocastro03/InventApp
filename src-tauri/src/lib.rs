@@ -119,18 +119,97 @@ fn remove_file_quiet(path: String) {
     let _ = std::fs::remove_file(&path);
 }
 
-/// Guarda `data` (base64) en la carpeta de Descargas del usuario con el nombre
-/// dado y devuelve la ruta completa. Se usa para exportar plantillas/archivos,
-/// porque WebView2 ignora la descarga por enlace del navegador.
+/// Carpetas donde intentar guardar una descarga, en orden de preferencia. En
+/// equipos con Descargas redirigida (OneDrive, dominio) o protegida por el
+/// antivirus, la primera puede no existir o no ser escribible.
+fn download_candidates(app: &tauri::AppHandle) -> Vec<(&'static str, std::path::PathBuf)> {
+    let p = app.path();
+    let mut dirs: Vec<(&'static str, std::path::PathBuf)> = Vec::new();
+    if let Ok(d) = p.download_dir() {
+        dirs.push(("Descargas", d));
+    }
+    if let Ok(d) = p.document_dir() {
+        dirs.push(("Documentos", d));
+    }
+    if let Ok(d) = p.desktop_dir() {
+        dirs.push(("Escritorio", d));
+    }
+    if let Ok(d) = p.app_config_dir() {
+        dirs.push(("carpeta de datos de InventApp", d));
+    }
+    dirs
+}
+
+/// Agrega " (2)", " (3)"… si el nombre ya está ocupado, para no chocar con un
+/// archivo que el usuario tenga abierto en Excel (Windows lo mantiene bloqueado).
+fn unique_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let path = dir.join(name);
+    if !path.exists() {
+        return path;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) => (s.to_string(), format!(".{e}")),
+        None => (name.to_string(), String::new()),
+    };
+    for n in 2..100 {
+        let candidate = dir.join(format!("{stem} ({n}){ext}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    path
+}
+
+/// Guarda `data` (base64) con el nombre dado en la primera carpeta escribible
+/// (Descargas → Documentos → Escritorio → datos de la app) y devuelve la ruta
+/// completa. Se usa para exportar plantillas/reportes, porque WebView2 ignora
+/// la descarga por enlace del navegador. Registra en el log el motivo de cada
+/// intento fallido y devuelve ese detalle al front.
 #[tauri::command]
 fn save_download(app: tauri::AppHandle, name: String, data: String) -> Result<String, String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data.as_bytes())
-        .map_err(|e| e.to_string())?;
-    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
-    let path = dir.join(&name);
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-    Ok(path.to_string_lossy().into_owned())
+        .map_err(|e| {
+            log::error!("save_download: base64 inválido para '{name}': {e}");
+            format!("El archivo generado no es válido: {e}")
+        })?;
+
+    let candidates = download_candidates(&app);
+    if candidates.is_empty() {
+        log::error!("save_download: Windows no resolvió ninguna carpeta para guardar '{name}'");
+        return Err("No se pudo ubicar ninguna carpeta donde guardar el archivo".into());
+    }
+
+    let mut errors: Vec<String> = Vec::new();
+    for (label, dir) in candidates {
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            log::warn!("save_download: no se pudo preparar {label} ({}): {e}", dir.display());
+            errors.push(format!("{label}: {e}"));
+            continue;
+        }
+        let path = unique_path(&dir, &name);
+        match std::fs::write(&path, &bytes) {
+            Ok(()) => {
+                log::info!("save_download: '{name}' guardado en {}", path.display());
+                return Ok(path.to_string_lossy().into_owned());
+            }
+            Err(e) => {
+                log::warn!("save_download: falló en {label} ({}): {e}", path.display());
+                errors.push(format!("{label}: {e}"));
+            }
+        }
+    }
+
+    let detail = errors.join(" | ");
+    log::error!("save_download: no se pudo guardar '{name}' en ninguna carpeta. {detail}");
+    Err(format!("No se pudo guardar el archivo. Intentos: {detail}"))
+}
+
+/// Carpeta donde el plugin de log escribe `inventapp.log`.
+#[tauri::command]
+fn log_dir(app: tauri::AppHandle) -> Result<String, String> {
+    let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
+    Ok(dir.to_string_lossy().into_owned())
 }
 
 /// Carpeta donde vive `inventapp.db` (el app_config_dir de Tauri).
@@ -148,19 +227,49 @@ fn restart_app(app: tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // El log va primero: así queda registrado lo que hagan los demás plugins y el setup.
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .targets([
+                    // Archivo rotativo en la carpeta de logs de la app (ver el comando `log_dir`).
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: Some("inventapp".into()),
+                    }),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                ])
+                .level(log::LevelFilter::Info)
+                // Horas en la zona del equipo (por defecto el plugin usa UTC): al cotejar
+                // "falló a las 3pm" con el log, la hora local evita confusiones.
+                .timezone_strategy(tauri_plugin_log::TimezoneStrategy::UseLocal)
+                // ~2 MB por archivo, conservando 2 archivos rotados con la fecha en el
+                // nombre (más el activo). Con KeepOne el historial se borraría al llenarse.
+                .max_file_size(2_000_000)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(2))
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_sql::Builder::new().build())
         .setup(|app| {
+            log::info!(
+                "InventApp {} iniciando (lado Rust)",
+                app.package_info().version
+            );
+
             // Restauración pendiente: si hay un archivo preparado, reemplaza la
             // base ANTES de que el plugin SQL la abra.
             if let Ok(dir) = app.path().app_config_dir() {
                 let staged = dir.join("inventapp.restore.db");
                 if staged.exists() {
+                    log::info!("Restauración pendiente: reemplazando inventapp.db");
                     let target = dir.join("inventapp.db");
                     let _ = std::fs::remove_file(dir.join("inventapp.db-wal"));
                     let _ = std::fs::remove_file(dir.join("inventapp.db-shm"));
-                    let _ = std::fs::rename(&staged, &target);
+                    if let Err(e) = std::fs::rename(&staged, &target) {
+                        log::error!("No se pudo aplicar la restauración: {e}");
+                    } else {
+                        log::info!("Restauración aplicada correctamente");
+                    }
                 }
             }
             Ok(())
@@ -172,6 +281,7 @@ pub fn run() {
             remove_file_quiet,
             save_download,
             db_dir,
+            log_dir,
             restart_app
         ])
         .run(tauri::generate_context!())

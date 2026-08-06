@@ -4,7 +4,7 @@ import type { MovementType } from "@/shared/db/schema";
 
 export const movementLabel: Record<MovementType, string> = {
   in: "Entrada",
-  out: "Salida",
+  out: "Venta",
   adjustment: "Ajuste",
 };
 

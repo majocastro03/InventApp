@@ -1,9 +1,18 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/shared/db/client";
-import { inventoryMovements, products } from "@/shared/db/schema";
+import { inventoryMovements, products, type Product } from "@/shared/db/schema";
 import { discountAmountFor, type DiscountConfig } from "@/shared/utils/discount";
+import { logInfo } from "@/shared/utils/log";
 import { productDiscount } from "@/modules/products/types";
-import type { CreateMovementInput, MovementView, SaleInfo, WeeklyPoint } from "../types";
+import type {
+  CreateMovementInput,
+  CreateSaleInput,
+  MovementView,
+  SaleInfo,
+  SaleLineInput,
+  SaleResult,
+  WeeklyPoint,
+} from "../types";
 
 export async function listMovements(): Promise<MovementView[]> {
   const [rows, prods] = await Promise.all([
@@ -17,8 +26,8 @@ export async function listMovements(): Promise<MovementView[]> {
 /** Redondea a 3 decimales para evitar el ruido de punto flotante (ej. cables/peso). */
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 
-/** Devuelve el detalle de venta (recibo) si el movimiento es una salida; null en otros casos. */
-export async function createMovement(input: CreateMovementInput): Promise<SaleInfo | null> {
+/** Registra una entrada o un ajuste de stock. Las ventas (salidas) van por `createSale`. */
+export async function createMovement(input: CreateMovementInput): Promise<void> {
   const [product] = await db.select().from(products).where(eq(products.id, input.productId));
   if (!product) throw new Error("Producto no encontrado");
 
@@ -28,46 +37,10 @@ export async function createMovement(input: CreateMovementInput): Promise<SaleIn
   if (input.type === "in") {
     delta = round3(Math.abs(input.amount));
     resulting = round3(product.quantity + delta);
-  } else if (input.type === "out") {
-    delta = -round3(Math.abs(input.amount));
-    resulting = round3(product.quantity + delta);
-    if (resulting < 0) throw new Error("Stock insuficiente para registrar la salida");
   } else {
+    // Ajuste: se recibe el total contado y se guarda la diferencia.
     resulting = Math.max(0, round3(input.amount));
     delta = round3(resulting - product.quantity);
-  }
-
-  // Solo las salidas registran un detalle de venta (precio y descuento aplicados).
-  let sale: SaleInfo | null = null;
-  if (input.type === "out") {
-    const qty = Math.abs(delta);
-    const base = product.price;
-    const mode = input.discountMode ?? "none";
-
-    let cfg: DiscountConfig = { active: false, type: "percent", percent: 0, fixed: 0 };
-    if (mode === "product") {
-      // "Activar descuento del producto": aplica su descuento configurado, esté activo o no.
-      cfg = { ...productDiscount(product), active: true };
-    } else if (mode === "manual") {
-      const t = input.manualDiscountType ?? "percent";
-      const v = input.manualDiscountValue ?? 0;
-      cfg = { active: true, type: t, percent: t === "percent" ? v : 0, fixed: t === "amount" ? v : 0 };
-    }
-
-    const discountAmt = discountAmountFor(base, cfg);
-    const finalUnit = Math.max(0, base - discountAmt);
-    if (discountAmt > 0 && finalUnit < product.cost) {
-      throw new Error("El descuento deja el precio de venta por debajo del costo del producto");
-    }
-
-    sale = {
-      unitPrice: base,
-      discountType: discountAmt > 0 ? cfg.type : null,
-      discountValue: discountAmt > 0 ? (cfg.type === "percent" ? cfg.percent : cfg.fixed) : 0,
-      finalUnitPrice: finalUnit,
-      quantity: qty,
-      saleTotal: Math.round(finalUnit * qty),
-    };
   }
 
   await db.update(products).set({ quantity: resulting }).where(eq(products.id, input.productId));
@@ -77,14 +50,102 @@ export async function createMovement(input: CreateMovementInput): Promise<SaleIn
     quantity: delta,
     resultingQty: resulting,
     note: input.note?.trim() || null,
-    unitPrice: sale?.unitPrice ?? 0,
-    discountType: sale?.discountType ?? null,
-    discountValue: sale?.discountValue ?? 0,
-    finalUnitPrice: sale?.finalUnitPrice ?? 0,
-    saleTotal: sale?.saleTotal ?? 0,
   });
 
-  return sale;
+  const tipo = input.type === "in" ? "entrada" : "ajuste";
+  logInfo(`[movimiento] ${tipo} de "${product.name}": ${delta} → stock ${resulting}`);
+}
+
+/** Columnas de precio/descuento que necesita el cálculo de una venta. */
+type SalePricing = Pick<
+  Product,
+  "price" | "discountActive" | "discountType" | "discountPercent" | "discountFixed"
+>;
+
+/**
+ * Detalle de venta de un producto según el descuento elegido en su línea.
+ * Se exporta para que el formulario muestre el mismo cálculo que se guardará.
+ */
+export function saleInfoFor(product: SalePricing, line: SaleLineInput): SaleInfo {
+  const base = product.price;
+  const qty = round3(Math.abs(line.quantity));
+
+  let cfg: DiscountConfig = { active: false, type: "percent", percent: 0, fixed: 0 };
+  if (line.discountMode === "product") {
+    // "Descuento del producto": aplica su descuento configurado, esté activo o no.
+    cfg = { ...productDiscount(product), active: true };
+  } else if (line.discountMode === "manual") {
+    const t = line.manualDiscountType ?? "percent";
+    const v = line.manualDiscountValue ?? 0;
+    cfg = { active: true, type: t, percent: t === "percent" ? v : 0, fixed: t === "amount" ? v : 0 };
+  }
+
+  const discountAmt = discountAmountFor(base, cfg);
+  const finalUnit = Math.max(0, base - discountAmt);
+
+  return {
+    unitPrice: base,
+    discountType: discountAmt > 0 ? cfg.type : null,
+    discountValue: discountAmt > 0 ? (cfg.type === "percent" ? cfg.percent : cfg.fixed) : 0,
+    finalUnitPrice: finalUnit,
+    quantity: qty,
+    saleTotal: Math.round(finalUnit * qty),
+  };
+}
+
+/**
+ * Registra una venta de uno o varios productos: una salida de stock por línea.
+ * Valida todas las líneas antes de escribir para no dejar la venta a medias.
+ */
+export async function createSale(input: CreateSaleInput): Promise<SaleResult> {
+  if (input.lines.length === 0) throw new Error("La venta no tiene productos");
+  if (new Set(input.lines.map((l) => l.productId)).size !== input.lines.length) {
+    throw new Error("Hay productos repetidos en la venta");
+  }
+
+  const note = input.note?.trim() || null;
+  const prepared: { product: Product; sale: SaleInfo; resulting: number }[] = [];
+
+  for (const line of input.lines) {
+    const [product] = await db.select().from(products).where(eq(products.id, line.productId));
+    if (!product) throw new Error("Producto no encontrado");
+
+    const qty = round3(Math.abs(line.quantity));
+    if (qty <= 0) throw new Error(`Cantidad inválida para "${product.name}"`);
+    if (qty > product.quantity) throw new Error(`Stock insuficiente de "${product.name}"`);
+
+    const sale = saleInfoFor(product, { ...line, quantity: qty });
+    if (sale.unitPrice - sale.finalUnitPrice > 0 && sale.finalUnitPrice < product.cost) {
+      throw new Error(`El descuento de "${product.name}" deja el precio de venta por debajo del costo`);
+    }
+
+    prepared.push({ product, sale, resulting: round3(product.quantity - qty) });
+  }
+
+  for (const { product, sale, resulting } of prepared) {
+    await db.update(products).set({ quantity: resulting }).where(eq(products.id, product.id));
+    await db.insert(inventoryMovements).values({
+      productId: product.id,
+      type: "out",
+      quantity: -sale.quantity,
+      resultingQty: resulting,
+      note,
+      unitPrice: sale.unitPrice,
+      discountType: sale.discountType,
+      discountValue: sale.discountValue,
+      finalUnitPrice: sale.finalUnitPrice,
+      saleTotal: sale.saleTotal,
+    });
+  }
+
+  const lines = prepared.map(({ product, sale }) => ({ productId: product.id, sale }));
+  const subtotal = lines.reduce((sum, l) => sum + Math.round(l.sale.unitPrice * l.sale.quantity), 0);
+  const total = lines.reduce((sum, l) => sum + l.sale.saleTotal, 0);
+
+  const detalle = prepared.map(({ product, sale }) => `${product.name} x${sale.quantity}`).join(", ");
+  logInfo(`[venta] ${lines.length} línea(s) · total ${total} · ${detalle}`);
+
+  return { lines, subtotal, discountTotal: Math.max(0, subtotal - total), total };
 }
 
 export async function weeklyMovementSummary(): Promise<WeeklyPoint[]> {

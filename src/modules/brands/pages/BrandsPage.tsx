@@ -10,6 +10,7 @@ import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { Badge } from "@/shared/components/ui/Badge";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
+import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
@@ -18,6 +19,9 @@ import { listProducts } from "@/modules/products/services/productService";
 import { ImportButton } from "@/modules/imports/components/ImportButton";
 import { brandsImporter } from "@/modules/imports/importers";
 import { listBrands, createBrand, updateBrand, deleteBrand } from "../services/brandService";
+
+/** Filas por página de la tabla. */
+const PAGE_SIZE = 10;
 
 export function BrandsPage() {
   const toast = useToast();
@@ -55,6 +59,8 @@ export function BrandsPage() {
       return true;
     });
   }, [data, search, letter, usageFilter]);
+
+  const { page, setPage, pageCount, slice } = usePagination(filtered, PAGE_SIZE);
 
   const filtersActive = !!search || !!letter || !!usageFilter;
   const clearFilters = () => {
@@ -162,7 +168,7 @@ export function BrandsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((b) => (
+                  {slice.map((b) => (
                   <tr key={b.id} class="border-b border-border-soft last:border-0 hover:bg-hover">
                     <td class="px-6 py-3.5 font-medium text-fg">{b.name}</td>
                     <td class="px-6 py-3.5 text-center">
@@ -183,6 +189,18 @@ export function BrandsPage() {
                 </tbody>
               </table>
             )}
+            {filtered.length > 0 ? (
+              <div class="border-t border-border px-6 py-3">
+                <Pagination
+                  page={page}
+                  pageCount={pageCount}
+                  total={filtered.length}
+                  pageSize={PAGE_SIZE}
+                  onPage={setPage}
+                  label="marcas"
+                />
+              </div>
+            ) : null}
           </Card>
         </div>
       )}

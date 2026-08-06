@@ -17,14 +17,14 @@ interface MovementsExportModalProps {
 
 const TYPE_LABEL: Record<MovementType, string> = {
   in: "Entrada",
-  out: "Salida",
+  out: "Venta",
   adjustment: "Ajuste",
 };
 
 // Sufijo del nombre de archivo por tipo (plural), para reportes filtrados.
 const TYPE_FILE: Record<MovementType, string> = {
   in: "entradas",
-  out: "salidas",
+  out: "ventas",
   adjustment: "ajustes",
 };
 
@@ -148,7 +148,7 @@ export function MovementsExportModal({ open, onClose, movements }: MovementsExpo
           <Select value={typeFilter} onChange={(e) => setTypeFilter((e.target as HTMLSelectElement).value as "" | MovementType)}>
             <option value="">Todos</option>
             <option value="in">Entradas</option>
-            <option value="out">Salidas</option>
+            <option value="out">Ventas</option>
             <option value="adjustment">Ajustes</option>
           </Select>
         </Field>

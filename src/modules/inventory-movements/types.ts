@@ -5,23 +5,36 @@ export interface MovementView extends InventoryMovement {
   productName: string;
 }
 
-/** Cómo se aplica el descuento en una salida. */
+/** Cómo se aplica el descuento en una línea de venta. */
 export type MovementDiscountMode = "none" | "product" | "manual";
 
+/** Movimiento de stock sin precio de venta: entrada o ajuste. */
 export interface CreateMovementInput {
   productId: number;
-  type: MovementType;
-  /** entrada/salida: unidades positivas; ajuste: nuevo total contado. */
+  type: Exclude<MovementType, "out">;
+  /** entrada: unidades a ingresar; ajuste: nuevo total contado. */
   amount: number;
   note?: string | null;
-  /** Solo salidas: descuento a aplicar sobre el precio de venta. */
-  discountMode?: MovementDiscountMode;
+}
+
+/** Un producto dentro de la venta (una salida de stock). */
+export interface SaleLineInput {
+  productId: number;
+  /** Unidades a vender (positivas). */
+  quantity: number;
+  discountMode: MovementDiscountMode;
   /** Solo cuando discountMode === "manual". */
   manualDiscountType?: DiscountType;
   manualDiscountValue?: number;
 }
 
-/** Detalle de venta calculado al registrar una salida (para el recibo). */
+export interface CreateSaleInput {
+  lines: SaleLineInput[];
+  /** Nota común a todas las salidas de la venta. */
+  note?: string | null;
+}
+
+/** Detalle de venta calculado para un producto (para el recibo). */
 export interface SaleInfo {
   unitPrice: number;
   discountType: DiscountType | null;
@@ -29,6 +42,23 @@ export interface SaleInfo {
   finalUnitPrice: number;
   quantity: number;
   saleTotal: number;
+}
+
+/** Resultado de registrar una venta: una línea por producto, más los totales. */
+export interface SaleResult {
+  lines: { productId: number; sale: SaleInfo }[];
+  /** Suma de los totales sin descuento. */
+  subtotal: number;
+  discountTotal: number;
+  total: number;
+}
+
+/** Una línea impresa en el recibo de venta. */
+export interface ReceiptItem {
+  name: string;
+  /** Símbolo corto de la unidad (u, m, kg…). */
+  unit: string;
+  sale: SaleInfo;
 }
 
 export interface WeeklyPoint {

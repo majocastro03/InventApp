@@ -20,6 +20,7 @@ import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { ErrorDialog } from "@/shared/components/ui/ErrorDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { formatDateTime } from "@/shared/utils/format";
+import { describeError } from "@/shared/utils/errors";
 import {
   loadConfig,
   saveConfig,
@@ -28,7 +29,7 @@ import {
   type Frequency,
 } from "../services/backupStore";
 import { connect, disconnect, listBackups, type DriveFile } from "../services/googleDrive";
-import { backupNow, restoreBackup, nextOccurrence, describeError } from "../services/backupService";
+import { backupNow, restoreBackup, nextOccurrence } from "../services/backupService";
 
 const DAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 

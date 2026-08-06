@@ -4,20 +4,19 @@ import { Button } from "@/shared/components/ui/Button";
 import { Barcode } from "@/shared/components/Barcode";
 import { useAsync } from "@/shared/hooks/useAsync";
 import { formatCurrency, formatNumber } from "@/shared/utils/format";
-import { unitShort, toUnit } from "@/shared/utils/units";
 import { getCompany } from "@/modules/settings/services/companyService";
-import type { ProductView } from "@/modules/products/types";
-import type { SaleInfo } from "../types";
+import type { ReceiptItem } from "../types";
 
 interface SaleReceiptModalProps {
   open: boolean;
   onClose: () => void;
-  product: ProductView | null;
+  /** Productos vendidos, uno por línea del recibo. */
+  items: ReceiptItem[];
   note: string;
-  /** Fecha/hora ISO del movimiento. */
+  /** Fecha/hora ISO de la venta. */
   date: string;
-  /** Detalle de venta calculado al registrar la salida. */
-  sale: SaleInfo | null;
+  /** Código del producto para el código de barras; solo en ventas de un solo ítem. */
+  code?: string | null;
 }
 
 /** Separa una fecha ISO en fecha y hora locales (es-CO). */
@@ -30,21 +29,27 @@ function splitDateTime(iso: string): { fecha: string; hora: string } {
   };
 }
 
-export function SaleReceiptModal({ open, onClose, product, note, date, sale }: SaleReceiptModalProps) {
+export function SaleReceiptModal({ open, onClose, items, note, date, code }: SaleReceiptModalProps) {
   // Se recarga cada vez que se abre, para reflejar cambios recientes en Configuración.
   const { data: company } = useAsync(getCompany, [open]);
 
-  if (!product || !sale) return null;
+  if (items.length === 0) return null;
 
-  const unit = unitShort[toUnit(product.unit)];
-  const code = product.internalCode || product.manualCode || `INV-${String(product.id).padStart(5, "0")}`;
   const { fecha, hora } = splitDateTime(date);
 
-  const grossTotal = Math.round(sale.unitPrice * sale.quantity);
-  const discountTotal = Math.max(0, grossTotal - sale.saleTotal);
-  const hasDiscount = discountTotal > 0;
-  const discountLabel =
-    sale.discountType === "percent" ? `${formatNumber(sale.discountValue)}%` : formatCurrency(sale.discountValue);
+  const lines = items.map((it) => {
+    const grossTotal = Math.round(it.sale.unitPrice * it.sale.quantity);
+    const discountTotal = Math.max(0, grossTotal - it.sale.saleTotal);
+    const discountLabel =
+      it.sale.discountType === "percent"
+        ? `${formatNumber(it.sale.discountValue)}%`
+        : formatCurrency(it.sale.discountValue);
+    return { ...it, grossTotal, discountTotal, discountLabel };
+  });
+
+  const subtotal = lines.reduce((sum, l) => sum + l.grossTotal, 0);
+  const total = lines.reduce((sum, l) => sum + l.sale.saleTotal, 0);
+  const discountTotal = Math.max(0, subtotal - total);
 
   const bizName = company?.name?.trim() || "Mi Empresa";
   const nitLine = company?.nit
@@ -59,7 +64,7 @@ export function SaleReceiptModal({ open, onClose, product, note, date, sale }: S
       open={open}
       onClose={onClose}
       title="Recibo de venta"
-      subtitle="Salida de inventario registrada"
+      subtitle={lines.length === 1 ? "Venta registrada" : `Venta registrada · ${lines.length} productos`}
       size="sm"
       footer={
         <>
@@ -92,10 +97,15 @@ export function SaleReceiptModal({ open, onClose, product, note, date, sale }: S
 
         <div class="text-center">
           <div class="text-sm font-bold tracking-wide">RECIBO DE VENTA</div>
-          <div class="mt-1 flex justify-center">
-            <Barcode value={code} height={40} narrow={1.4} />
-          </div>
-          <div class="font-mono text-[11px] text-neutral-600">{code}</div>
+          {/* El código de barras solo tiene sentido cuando la venta es de un solo producto. */}
+          {code ? (
+            <>
+              <div class="mt-1 flex justify-center">
+                <Barcode value={code} height={40} narrow={1.4} />
+              </div>
+              <div class="font-mono text-[11px] text-neutral-600">{code}</div>
+            </>
+          ) : null}
         </div>
 
         <Sep />
@@ -122,16 +132,23 @@ export function SaleReceiptModal({ open, onClose, product, note, date, sale }: S
             </tr>
           </thead>
           <tbody>
-            <tr class="align-top">
-              <td class="py-1 tabular-nums">{formatNumber(sale.quantity)}</td>
-              <td class="py-1 pr-2">
-                <div class="font-medium leading-tight">{product.name}</div>
-                <div class="text-[11px] text-neutral-600">
-                  {formatNumber(sale.quantity)} {unit} × {formatCurrency(sale.unitPrice)}
-                </div>
-              </td>
-              <td class="py-1 text-right tabular-nums">{formatCurrency(grossTotal)}</td>
-            </tr>
+            {lines.map((l, i) => (
+              <tr key={i} class="align-top">
+                <td class="py-1 tabular-nums">{formatNumber(l.sale.quantity)}</td>
+                <td class="py-1 pr-2">
+                  <div class="font-medium leading-tight">{l.name}</div>
+                  <div class="text-[11px] text-neutral-600">
+                    {formatNumber(l.sale.quantity)} {l.unit} × {formatCurrency(l.sale.unitPrice)}
+                  </div>
+                  {l.discountTotal > 0 ? (
+                    <div class="text-[11px] text-neutral-600">
+                      Desc. {l.discountLabel} → {formatCurrency(l.sale.finalUnitPrice)} c/u
+                    </div>
+                  ) : null}
+                </td>
+                <td class="py-1 text-right tabular-nums">{formatCurrency(l.grossTotal)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
 
@@ -141,21 +158,21 @@ export function SaleReceiptModal({ open, onClose, product, note, date, sale }: S
         <div class="flex flex-col gap-1 text-xs">
           <div class="flex justify-between">
             <span>Subtotal:</span>
-            <span class="tabular-nums">{formatCurrency(grossTotal)}</span>
+            <span class="tabular-nums">{formatCurrency(subtotal)}</span>
           </div>
-          {hasDiscount ? (
+          {discountTotal > 0 ? (
             <div class="flex justify-between">
-              <span>Descuento ({discountLabel}):</span>
+              <span>Descuentos:</span>
               <span class="tabular-nums">− {formatCurrency(discountTotal)}</span>
             </div>
           ) : null}
           <div class="mt-1 flex items-center justify-between border-t border-neutral-400 pt-1">
             <span class="text-base font-bold">Total:</span>
-            <span class="text-base font-bold tabular-nums">{formatCurrency(sale.saleTotal)}</span>
+            <span class="text-base font-bold tabular-nums">{formatCurrency(total)}</span>
           </div>
           <div class="flex justify-between text-neutral-600">
             <span>Cantidad ítems:</span>
-            <span class="tabular-nums">1</span>
+            <span class="tabular-nums">{lines.length}</span>
           </div>
         </div>
 

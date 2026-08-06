@@ -9,7 +9,7 @@ interface ModalProps {
   title: ComponentChildren;
   subtitle?: ComponentChildren;
   footer?: ComponentChildren;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   children?: ComponentChildren;
 }
 
@@ -17,6 +17,8 @@ const sizes = {
   sm: "max-w-md",
   md: "max-w-xl",
   lg: "max-w-3xl",
+  /** Para pantallas a dos columnas (p. ej. el modal de venta). */
+  xl: "max-w-6xl",
 };
 
 export function Modal({ open, onClose, title, subtitle, footer, size = "md", children }: ModalProps) {

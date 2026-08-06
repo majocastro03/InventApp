@@ -52,8 +52,9 @@ Con el módulo de remanufacturados, la aplicación cubre **todo el alcance funci
 - [x] Conteo de productos por proveedor y bloqueo de borrado si está en uso
 
 ### Control de Inventario — ✅
+- [x] Tres acciones independientes en el encabezado de Movimientos: **Entrada**, **Venta** y **Ajuste** (cada una con su propio formulario)
 - [x] **Entrada** manual de stock
-- [x] **Salida** manual de stock (valida que haya existencias suficientes)
+- [x] **Venta** (salida de stock) con buscador de productos estilo Inventario y **varios productos por venta**: cantidad y descuento por línea (sin descuento / el del producto / manual), totales de la venta y recibo imprimible con todas las líneas
 - [x] **Ajustes** de inventario (se ingresa el nuevo total contado y se calcula el delta)
 - [x] **Historial de movimientos** con fecha, producto, tipo, cantidad (con signo), stock resultante y nota; filtrable por tipo y por producto
 
@@ -91,6 +92,7 @@ Con el módulo de remanufacturados, la aplicación cubre **todo el alcance funci
 - **Código interno:** se autogenera (`INV-00001`, ...) al crear un producto si no se especifica.
 - **Autenticación:** pantalla de login al iniciar. La sesión se guarda en `localStorage`; las contraseñas se almacenan como **hash SHA-256** (`src/shared/utils/hash.ts`). Al arrancar con la base vacía se crea un único usuario administrador por defecto (`admin` / `admin`) en `src/shared/db/seed.ts`. Los demás usuarios se crean manualmente en la tabla `users` (ver README para generar el hash).
 - **Sin datos de demostración:** la base arranca vacía salvo por el usuario administrador; el inventario se carga desde la propia aplicación.
+- **Registros (logs):** en escritorio se escribe `inventapp.log` vía `tauri-plugin-log` en `%LOCALAPPDATA%\com.majocastrox.inventapp\logs\`, con rotación a ~2 MB conservando 2 archivos fechados además del activo, y horas en la zona del equipo. `src/shared/utils/log.ts` intercepta `console.error/warn/info` y los errores no capturados, así que todo lo que ya registraban los módulos queda en el archivo; se accede desde **Configuración → Registros de la aplicación**. Los release no traen devtools, por lo que el archivo es la única vía de diagnóstico en el equipo del usuario. No se registran contraseñas ni hashes. Detalle en [Registros (logs)](REGISTROS.md).
 
 ## Próximos pasos sugeridos
 

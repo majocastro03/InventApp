@@ -4,6 +4,33 @@
 
 ---
 
+## 2026-08-05 — Venta con varios productos, registros de la aplicación
+
+### Movimientos: una acción por tipo
+- El botón único "Registrar Movimiento" se reemplazó por **tres botones** en el encabezado: **Entrada**, **Venta** y **Ajuste**. Cada uno abre su propio formulario; ya no hay selector de tipo dentro del modal.
+- **Entrada / Ajuste** (`MovementFormModal`): un solo producto. En el ajuste se muestra la **diferencia** que se va a registrar al escribir el conteo físico.
+- La **salida** pasó a llamarse **Venta** en toda la interfaz (badge del historial, filtro por tipo, reporte de Excel y su nombre de archivo, hint del dashboard). En la base el tipo sigue siendo `out`.
+
+### Venta de varios productos
+- Nuevo `SaleModal` con el **buscador estilo Inventario** (nombre, descripción, código interno, código manual, código de barras y estante), que lista hasta 8 coincidencias con precio, estante y stock, y deshabilita los productos sin existencias.
+- Se pueden **agregar varios productos** a una misma venta; si se vuelve a elegir uno ya agregado, suma una unidad en lugar de repetir la línea.
+- **Cantidad y descuento por línea** (sin descuento / el del producto / manual en % o COP), con el descuento del producto **precargado** si está activo. Validación por línea: cantidad > 0, stock suficiente y bloqueo si el descuento deja el precio bajo el costo.
+- Resumen de la venta con subtotal, descuentos y total; el botón muestra el total a cobrar.
+- El **recibo** ahora imprime **todas las líneas** con su descuento y los totales globales. El código de barras solo aparece cuando la venta es de un único producto.
+- `createSale` en `movementService` valida **todas** las líneas antes de escribir (la venta no queda a medias) y registra **una salida por producto**, compartiendo la nota. Sin cambios de esquema: las líneas no quedan relacionadas entre sí, por lo que el recibo solo se imprime en el momento.
+
+### Registros (logs)
+- Se agregó **`tauri-plugin-log`**: la app de escritorio escribe `inventapp.log` en `%LOCALAPPDATA%\com.majocastrox.inventapp\logs\`, con rotación a ~2 MB conservando 2 archivos fechados además del activo, y horas en la zona del equipo.
+- `src/shared/utils/log.ts` intercepta `console.error/warn/info` y los errores no capturados (`window.onerror`, `unhandledrejection`), así que todo lo que ya registraban los módulos queda en el archivo sin modificarlos.
+- Se registra el **arranque** (versión, entorno, carpeta de datos y de registros), las **migraciones** que agregan o eliminan columnas, los **movimientos y ventas**, las **importaciones** y los **respaldos y restauraciones**. No se registran contraseñas ni hashes.
+- Nueva sección **Configuración → Registros de la aplicación**: muestra la ruta y abre la carpeta en el explorador. Las compilaciones de release no traen devtools, así que el archivo es la única vía de diagnóstico en el equipo del usuario.
+
+### Descargas más robustas (plantillas y reportes)
+- `save_download` (Rust) ahora intenta **Descargas → Documentos → Escritorio → carpeta de datos de la app**, crea la carpeta si falta y registra en el log el motivo de cada intento fallido. Resuelve los equipos con Descargas redirigida (OneDrive/dominio) o bloqueada por el antivirus.
+- Si el nombre ya está ocupado guarda `plantilla-inventario (2).xlsx` en vez de fallar contra un archivo abierto en Excel; las descargas repetidas **ya no sobrescriben**.
+- Los modales de importación muestran el **motivo real** del error (permisos, carpeta inexistente, archivo bloqueado) en vez de un mensaje genérico.
+- `describeError` se movió de `backupService` a `src/shared/utils/errors.ts` para reutilizarla.
+
 ## 2026-07-17 — Descuentos, configuración de empresa, reportes y mejoras de UI
 
 ### Descuentos (productos, remanufacturados y ventas)

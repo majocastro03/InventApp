@@ -2,11 +2,13 @@ import { useRef, useState } from "preact/hooks";
 import { Download, FileSpreadsheet, UploadCloud } from "lucide-preact";
 import { Modal } from "@/shared/components/ui/Modal";
 import { Button } from "@/shared/components/ui/Button";
-import { Badge, type BadgeTone } from "@/shared/components/ui/Badge";
 import { useToast } from "@/shared/components/ui/Toast";
+import { describeError } from "@/shared/utils/errors";
+import { logInfo } from "@/shared/utils/log";
 import { parseWorkbookSheets, downloadCombinedTemplate, normKey } from "../services/excel";
 import { combinedImporters } from "../importers";
 import type { AnalyzedRow, EntityImporter, ImportResult, RowStatus } from "../types";
+import { ImportPreviewTable } from "./ImportPreviewTable";
 
 interface CombinedImportModalProps {
   open: boolean;
@@ -14,14 +16,6 @@ interface CombinedImportModalProps {
   /** Se llama tras una importación exitosa (recarga los datos del dashboard). */
   onImported: () => void;
 }
-
-const STATUS_META: Record<RowStatus, { tone: BadgeTone; label: string }> = {
-  new: { tone: "success", label: "Nuevo" },
-  duplicate: { tone: "warning", label: "Duplicado" },
-  error: { tone: "danger", label: "Error" },
-};
-
-const MAX_PREVIEW = 50;
 
 /** Base del nombre del archivo de la plantilla combinada. */
 const FILE_BASE = "inventario-completo";
@@ -112,16 +106,18 @@ export function CombinedImportModal({ open, onClose, onImported }: CombinedImpor
       const totalInserted = results.reduce((sum, r) => sum + r.res.inserted, 0);
 
       if (totalInserted === 0) {
+        logInfo("[importación] no había filas nuevas para importar");
         toast.success("No había filas nuevas para importar");
       } else {
+        logInfo(`[importación] completa: ${insertedParts.join(" · ")}`);
         toast.success(`Importación completa: ${insertedParts.join(" · ")}`);
       }
       onImported();
       reset();
       onClose();
     } catch (err) {
-      console.error(err);
-      toast.error("Ocurrió un error durante la importación");
+      console.error("Importación combinada fallida:", err);
+      toast.error(`Ocurrió un error durante la importación: ${describeError(err)}`);
       setImporting(false);
     }
   };
@@ -138,8 +134,10 @@ export function CombinedImportModal({ open, onClose, onImported }: CombinedImpor
       );
       if (savedPath) toast.success(`Plantilla guardada en: ${savedPath}`);
     } catch (err) {
-      console.error(err);
-      toast.error("No se pudo descargar la plantilla");
+      // El motivo real (permisos, carpeta inexistente, archivo abierto en Excel) va
+      // al toast y al log: en un equipo instalado no hay consola para consultarlo.
+      console.error("Descarga de plantilla combinada fallida:", err);
+      toast.error(`No se pudo descargar la plantilla: ${describeError(err)}`);
     }
   };
 
@@ -149,7 +147,7 @@ export function CombinedImportModal({ open, onClose, onImported }: CombinedImpor
       onClose={close}
       title="Importar inventario completo"
       subtitle="Una sola plantilla con categorías, marcas, proveedores y productos"
-      size="lg"
+      size="xl"
       footer={
         sections ? (
           <>
@@ -222,60 +220,10 @@ function SectionPreview({ section }: { section: Section }) {
     );
   }
 
-  const newCount = countBy(rows, "new");
-  const dupCount = countBy(rows, "duplicate");
-  const errCount = countBy(rows, "error");
-  const shown = rows.slice(0, MAX_PREVIEW);
-
   return (
     <div class="flex flex-col gap-3">
-      <div class="flex flex-wrap items-center gap-2">
-        <h3 class="text-sm font-semibold text-fg">{importer.label}</h3>
-        <Badge tone="success">{newCount} nuevo(s)</Badge>
-        <Badge tone="warning">{dupCount} duplicado(s)</Badge>
-        <Badge tone="danger">{errCount} con error</Badge>
-        <span class="text-xs text-faint">de {rows.length} fila(s)</span>
-      </div>
-
-      <div class="overflow-x-auto rounded-lg border border-border-soft">
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-border text-left text-xs uppercase tracking-wide text-faint">
-              <th class="px-3 py-2 font-medium">#</th>
-              {importer.previewColumns.map((c) => (
-                <th key={c} class="px-3 py-2 font-medium">
-                  {c}
-                </th>
-              ))}
-              <th class="px-3 py-2 font-medium">Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r) => {
-              const meta = STATUS_META[r.status];
-              return (
-                <tr key={r.rowNumber} class="border-b border-border-soft last:border-0">
-                  <td class="px-3 py-2 text-faint tabular-nums">{r.rowNumber}</td>
-                  {r.display.map((d, idx) => (
-                    <td key={idx} class="px-3 py-2 text-fg">
-                      {d}
-                    </td>
-                  ))}
-                  <td class="px-3 py-2">
-                    <Badge tone={meta.tone}>{meta.label}</Badge>
-                    {r.message ? <div class="mt-0.5 text-xs text-faint">{r.message}</div> : null}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {rows.length > MAX_PREVIEW ? (
-        <p class="text-xs text-faint">
-          Mostrando las primeras {MAX_PREVIEW} filas de {rows.length}. Se importarán todas las filas nuevas.
-        </p>
-      ) : null}
+      <h3 class="text-sm font-semibold text-fg">{importer.label}</h3>
+      <ImportPreviewTable rows={rows} previewColumns={importer.previewColumns} pageSize={10} />
     </div>
   );
 }

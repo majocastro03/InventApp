@@ -1,3 +1,4 @@
+import { logInfo } from "@/shared/utils/log";
 import { getExecutor, type SqlExecutor } from "./exec";
 
 const STATEMENTS = [
@@ -203,6 +204,7 @@ export async function runMigrations(): Promise<void> {
     for (const [column, definition] of Object.entries(columns)) {
       if (!present.has(column)) {
         await exec.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+        logInfo(`[migración] columna agregada: ${table}.${column}`);
       }
     }
   }
@@ -217,6 +219,7 @@ export async function runMigrations(): Promise<void> {
     for (const column of columns) {
       if (present.has(column)) {
         await exec.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+        logInfo(`[migración] columna eliminada: ${table}.${column}`);
       }
     }
   }

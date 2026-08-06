@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { describeError } from "@/shared/utils/errors";
 import { execRaw } from "@/shared/db/client";
 import { loadConfig, saveConfig, type BackupConfig, type BackupSchedule } from "./backupStore";
 import { uploadBackup, listBackups, deleteBackup, downloadBackup } from "./googleDrive";
@@ -8,17 +9,6 @@ const MAX_BACKUPS = 5;
 /** Log con prefijo común para poder filtrar en la consola por "[respaldo]". */
 function log(...args: unknown[]): void {
   console.info("[respaldo]", ...args);
-}
-
-/** Convierte cualquier cosa lanzada (Error, string de Rust, objeto) en texto legible. */
-export function describeError(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  if (typeof e === "string") return e;
-  try {
-    return JSON.stringify(e);
-  } catch {
-    return String(e);
-  }
 }
 
 /**
@@ -111,10 +101,14 @@ export async function backupNow(): Promise<void> {
 
 /** Descarga un respaldo, lo deja preparado y reinicia la app para reemplazar la base. */
 export async function restoreBackup(id: string): Promise<void> {
-  const bytes = await downloadBackup(id);
-  const dir = await invoke<string>("db_dir");
+  log(`Iniciando restauración del respaldo ${id}`);
+  const bytes = await step("Descargar el respaldo", () => downloadBackup(id));
+  const dir = await step("Obtener carpeta de la base de datos", () => invoke<string>("db_dir"));
   const stagePath = pathIn(dir, "inventapp.restore.db");
-  await invoke("write_file_b64", { path: stagePath, data: bytesToB64(bytes) });
+  await step("Preparar el archivo de restauración", () =>
+    invoke("write_file_b64", { path: stagePath, data: bytesToB64(bytes) }),
+  );
+  log("✓ Restauración preparada; reiniciando la app para reemplazar la base");
   // Al reiniciar, el lado Rust intercambia el archivo preparado por la base real.
   await invoke("restart_app");
 }

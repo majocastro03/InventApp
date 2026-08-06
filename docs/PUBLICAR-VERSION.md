@@ -94,6 +94,8 @@ git push --tags
 
 Sin el tag, cuando el usuario reporte un error meses después no hay forma de saber qué código está corriendo ni si el problema ya está corregido.
 
+> Para saber qué versión tiene instalada un equipo sin preguntar: la primera línea de cada sesión del log lo dice (ver [Registros (logs)](REGISTROS.md)). También aparece al pie del menú lateral de la app.
+
 ---
 
 ## ¿Por qué NO se pierden los datos al actualizar?

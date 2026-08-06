@@ -2,10 +2,12 @@ import { useRef, useState } from "preact/hooks";
 import { Download, FileSpreadsheet, UploadCloud } from "lucide-preact";
 import { Modal } from "@/shared/components/ui/Modal";
 import { Button } from "@/shared/components/ui/Button";
-import { Badge, type BadgeTone } from "@/shared/components/ui/Badge";
 import { useToast } from "@/shared/components/ui/Toast";
+import { describeError } from "@/shared/utils/errors";
+import { logInfo } from "@/shared/utils/log";
 import { parseSpreadsheet, downloadTemplate } from "../services/excel";
-import type { AnalyzedRow, EntityImporter, RowStatus } from "../types";
+import type { AnalyzedRow, EntityImporter } from "../types";
+import { ImportPreviewTable } from "./ImportPreviewTable";
 
 interface ImportModalProps {
   open: boolean;
@@ -13,14 +15,6 @@ interface ImportModalProps {
   importer: EntityImporter;
   onImported: () => void;
 }
-
-const STATUS_META: Record<RowStatus, { tone: BadgeTone; label: string }> = {
-  new: { tone: "success", label: "Nuevo" },
-  duplicate: { tone: "warning", label: "Duplicado" },
-  error: { tone: "danger", label: "Error" },
-};
-
-const MAX_PREVIEW = 100;
 
 export function ImportModal({ open, onClose, importer, onImported }: ImportModalProps) {
   const toast = useToast();
@@ -67,8 +61,6 @@ export function ImportModal({ open, onClose, importer, onImported }: ImportModal
   };
 
   const newCount = rows?.filter((r) => r.status === "new").length ?? 0;
-  const dupCount = rows?.filter((r) => r.status === "duplicate").length ?? 0;
-  const errCount = rows?.filter((r) => r.status === "error").length ?? 0;
 
   const doImport = async () => {
     if (!rows) return;
@@ -82,13 +74,14 @@ export function ImportModal({ open, onClose, importer, onImported }: ImportModal
       let msg = `${res.inserted} ${importer.label.toLowerCase()} importado(s)`;
       if (res.duplicates || res.errors) msg += ` · ${res.duplicates + res.errors} omitido(s)`;
       if (created.length) msg += ` · creados: ${created.join(", ")}`;
+      logInfo(`[importación] ${msg} (archivo: ${fileName})`);
       toast.success(msg);
       onImported();
       reset();
       onClose();
     } catch (err) {
-      console.error(err);
-      toast.error("Ocurrió un error durante la importación");
+      console.error(`Importación de ${importer.label} fallida:`, err);
+      toast.error(`Ocurrió un error durante la importación: ${describeError(err)}`);
       setImporting(false);
     }
   };
@@ -103,12 +96,12 @@ export function ImportModal({ open, onClose, importer, onImported }: ImportModal
       // En escritorio devuelve la ruta donde se guardó; en navegador descarga directo.
       if (savedPath) toast.success(`Plantilla guardada en: ${savedPath}`);
     } catch (err) {
-      console.error(err);
-      toast.error("No se pudo descargar la plantilla");
+      // El motivo real (permisos, carpeta inexistente, archivo abierto en Excel) va
+      // al toast y al log: en un equipo instalado no hay consola para consultarlo.
+      console.error("Descarga de plantilla fallida:", err);
+      toast.error(`No se pudo descargar la plantilla: ${describeError(err)}`);
     }
   };
-
-  const shown = rows?.slice(0, MAX_PREVIEW) ?? [];
 
   return (
     <Modal
@@ -116,7 +109,7 @@ export function ImportModal({ open, onClose, importer, onImported }: ImportModal
       onClose={close}
       title={`Importar ${importer.label}`}
       subtitle="Carga masiva desde Excel o CSV"
-      size="lg"
+      size="xl"
       footer={
         rows ? (
           <>
@@ -166,58 +159,13 @@ export function ImportModal({ open, onClose, importer, onImported }: ImportModal
           <p class="text-sm text-muted">Analizando archivo...</p>
         ) : rows ? (
           <div class="flex flex-col gap-3">
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <Badge tone="success">{newCount} nuevo(s)</Badge>
-              <Badge tone="warning">{dupCount} duplicado(s)</Badge>
-              <Badge tone="danger">{errCount} con error</Badge>
-              <span class="text-faint">de {rows.length} fila(s)</span>
-            </div>
-
             {newCount === 0 ? (
               <p class="text-sm text-amber-400">
                 No hay filas nuevas para importar. Revisa los duplicados y errores en la tabla.
               </p>
             ) : null}
 
-            <div class="overflow-x-auto rounded-lg border border-border-soft">
-              <table class="w-full text-sm">
-                <thead>
-                  <tr class="border-b border-border text-left text-xs uppercase tracking-wide text-faint">
-                    <th class="px-3 py-2 font-medium">#</th>
-                    {importer.previewColumns.map((c) => (
-                      <th key={c} class="px-3 py-2 font-medium">
-                        {c}
-                      </th>
-                    ))}
-                    <th class="px-3 py-2 font-medium">Estado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((r) => {
-                    const meta = STATUS_META[r.status];
-                    return (
-                      <tr key={r.rowNumber} class="border-b border-border-soft last:border-0">
-                        <td class="px-3 py-2 text-faint tabular-nums">{r.rowNumber}</td>
-                        {r.display.map((d, idx) => (
-                          <td key={idx} class="px-3 py-2 text-fg">
-                            {d}
-                          </td>
-                        ))}
-                        <td class="px-3 py-2">
-                          <Badge tone={meta.tone}>{meta.label}</Badge>
-                          {r.message ? <div class="mt-0.5 text-xs text-faint">{r.message}</div> : null}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {rows.length > MAX_PREVIEW ? (
-              <p class="text-xs text-faint">
-                Mostrando las primeras {MAX_PREVIEW} filas de {rows.length}. Se importarán todas las filas nuevas.
-              </p>
-            ) : null}
+            <ImportPreviewTable rows={rows} previewColumns={importer.previewColumns} />
           </div>
         ) : null}
       </div>

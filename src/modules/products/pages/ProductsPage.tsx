@@ -12,6 +12,7 @@ import { FilterBar, SearchInput } from "@/shared/components/Filters";
 import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
+import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
@@ -32,6 +33,9 @@ import { PrintLabelModal } from "../components/PrintLabelModal";
 
 /** Valor especial del filtro de estante para los productos sin ubicación asignada. */
 const NO_SHELF = "__sin_estante__";
+
+/** Filas por página de la tabla. */
+const PAGE_SIZE = 10;
 
 interface ScreenConfig {
   title: string;
@@ -154,6 +158,8 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
       return true;
     });
   }, [data, search, categoryFilter, brandFilter, supplierFilter, shelfFilter, statusFilter, letterFilter, minPrice, maxPrice]);
+
+  const { page, setPage, pageCount, slice } = usePagination(filtered, PAGE_SIZE);
 
   const filtersActive =
     !!search ||
@@ -340,7 +346,7 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.map((p) => {
+                    {slice.map((p) => {
                       const u = toUnit(p.unit);
                       return (
                         <tr key={p.id} class="border-b border-border-soft last:border-0 hover:bg-hover">
@@ -411,6 +417,18 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                 </table>
               </div>
             )}
+            {filtered.length > 0 ? (
+              <div class="border-t border-border px-6 py-3">
+                <Pagination
+                  page={page}
+                  pageCount={pageCount}
+                  total={filtered.length}
+                  pageSize={PAGE_SIZE}
+                  onPage={setPage}
+                  label="productos"
+                />
+              </div>
+            ) : null}
           </Card>
         </div>
       )}

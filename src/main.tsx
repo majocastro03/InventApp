@@ -8,6 +8,11 @@ import { ThemeProvider } from "@/shared/theme/ThemeContext";
 import { Spinner } from "@/shared/components/ui/Spinner";
 import { AppRouter } from "@/app/router";
 import { initDb } from "@/shared/db/client";
+import { installLogging, logInfo, logStartup } from "@/shared/utils/log";
+
+// Antes de cualquier otra cosa: toda la consola y los errores sueltos van al log.
+installLogging();
+void logStartup();
 
 function Splash({ error }: { error?: string }) {
   return (
@@ -33,9 +38,12 @@ function Root() {
 
   useEffect(() => {
     initDb()
-      .then(() => setReady(true))
+      .then(() => {
+        logInfo("Base de datos lista (migraciones y datos por defecto aplicados)");
+        setReady(true);
+      })
       .catch((e) => {
-        console.error(e);
+        console.error("No se pudo iniciar la base de datos:", e);
         setError(e instanceof Error ? e.message : String(e));
       });
   }, []);
