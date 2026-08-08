@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { Modal } from "@/shared/components/ui/Modal";
 import { Button } from "@/shared/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/shared/components/ui/Field";
+import { SearchableField } from "@/shared/components/ui/SearchableSelect";
 import { CurrencyInput } from "@/shared/components/ui/CurrencyInput";
 import { ImageInput } from "@/shared/components/ui/ImageInput";
 import { useToast } from "@/shared/components/ui/Toast";
@@ -231,38 +232,33 @@ export function ProductFormModal({ open, onClose, product, categories, brands, s
           />
         </Field>
 
-        <Field label="Marca">
-          <Select value={form.brandId} onChange={set("brandId")}>
-            <option value="">— Sin marca —</option>
-            {brands.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <SearchableField
+          label="Marca"
+          options={brands.map((b) => ({ id: String(b.id), label: b.name }))}
+          value={form.brandId || null}
+          onChange={(id) => setRaw("brandId")(id == null ? "" : String(id))}
+          clearLabel="— Sin marca —"
+          searchPlaceholder="Buscar marca..."
+        />
 
-        <Field label="Categoría">
-          <Select value={form.categoryId} onChange={set("categoryId")}>
-            <option value="">— Sin categoría —</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <SearchableField
+          label="Categoría"
+          options={categories.map((c) => ({ id: String(c.id), label: c.name }))}
+          value={form.categoryId || null}
+          onChange={(id) => setRaw("categoryId")(id == null ? "" : String(id))}
+          clearLabel="— Sin categoría —"
+          searchPlaceholder="Buscar categoría..."
+        />
 
-        <Field label="Proveedor" class="sm:col-span-2">
-          <Select value={form.supplierId} onChange={set("supplierId")}>
-            <option value="">— Sin proveedor —</option>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <SearchableField
+          label="Proveedor"
+          class="sm:col-span-2"
+          options={suppliers.map((s) => ({ id: String(s.id), label: s.name }))}
+          value={form.supplierId || null}
+          onChange={(id) => setRaw("supplierId")(id == null ? "" : String(id))}
+          clearLabel="— Sin proveedor —"
+          searchPlaceholder="Buscar proveedor..."
+        />
 
         <Field label="Costo (COP)">
           <CurrencyInput value={form.cost} onValueChange={setRaw("cost")} />

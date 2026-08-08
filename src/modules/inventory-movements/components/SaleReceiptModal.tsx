@@ -3,7 +3,7 @@ import { Modal } from "@/shared/components/ui/Modal";
 import { Button } from "@/shared/components/ui/Button";
 import { Barcode } from "@/shared/components/Barcode";
 import { useAsync } from "@/shared/hooks/useAsync";
-import { formatCurrency, formatNumber } from "@/shared/utils/format";
+import { formatCurrency, formatNumber, parseAppDate } from "@/shared/utils/format";
 import { getCompany } from "@/modules/settings/services/companyService";
 import type { ReceiptItem } from "../types";
 
@@ -13,23 +13,36 @@ interface SaleReceiptModalProps {
   /** Productos vendidos, uno por línea del recibo. */
   items: ReceiptItem[];
   note: string;
-  /** Fecha/hora ISO de la venta. */
+  /** Fecha/hora de la venta: ISO del momento, o el `created_at` guardado. */
   date: string;
   /** Código del producto para el código de barras; solo en ventas de un solo ítem. */
   code?: string | null;
+  /** Número de la venta (VTA-00001). */
+  saleCode?: string;
+  /** Se está reimprimiendo una venta anterior, no una recién registrada. */
+  reprint?: boolean;
 }
 
-/** Separa una fecha ISO en fecha y hora locales (es-CO). */
-function splitDateTime(iso: string): { fecha: string; hora: string } {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return { fecha: "—", hora: "" };
+/** Separa una fecha en fecha y hora locales (es-CO). */
+function splitDateTime(value: string): { fecha: string; hora: string } {
+  const d = parseAppDate(value);
+  if (!d) return { fecha: "—", hora: "" };
   return {
     fecha: d.toLocaleDateString("es-CO", { year: "numeric", month: "2-digit", day: "2-digit" }),
     hora: d.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
   };
 }
 
-export function SaleReceiptModal({ open, onClose, items, note, date, code }: SaleReceiptModalProps) {
+export function SaleReceiptModal({
+  open,
+  onClose,
+  items,
+  note,
+  date,
+  code,
+  saleCode,
+  reprint,
+}: SaleReceiptModalProps) {
   // Se recarga cada vez que se abre, para reflejar cambios recientes en Configuración.
   const { data: company } = useAsync(getCompany, [open]);
 
@@ -64,7 +77,10 @@ export function SaleReceiptModal({ open, onClose, items, note, date, code }: Sal
       open={open}
       onClose={onClose}
       title="Recibo de venta"
-      subtitle={lines.length === 1 ? "Venta registrada" : `Venta registrada · ${lines.length} productos`}
+      subtitle={
+        (reprint ? saleCode ?? "Venta" : "Venta registrada") +
+        (lines.length === 1 ? "" : ` · ${lines.length} productos`)
+      }
       size="sm"
       footer={
         <>
@@ -97,6 +113,7 @@ export function SaleReceiptModal({ open, onClose, items, note, date, code }: Sal
 
         <div class="text-center">
           <div class="text-sm font-bold tracking-wide">RECIBO DE VENTA</div>
+          {saleCode ? <div class="font-mono text-[11px] text-neutral-600">N° {saleCode}</div> : null}
           {/* El código de barras solo tiene sentido cuando la venta es de un solo producto. */}
           {code ? (
             <>

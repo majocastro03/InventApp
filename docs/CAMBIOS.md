@@ -4,6 +4,61 @@
 
 ---
 
+## 2026-08-08 — Ventas unificadas, catálogo en entrada y ajuste, selects con buscador
+
+### Selects con buscador
+
+- Los selectores de **categoría, marca, proveedor y estante** pasaron de `<select>` nativo a `SearchableSelect`: se abren, se escribe para filtrar y se elige de la lista. Aplicado en el filtro de **Inventario/Electrónica**, el formulario de **producto**, el catálogo de **Venta / Entrada / Ajuste** y el filtro de **Proveedores**.
+- Los selectores de listas cortas y fijas (estado de stock, tipo de movimiento, tipo de persona/documento, unidad, tipo de descuento) siguen siendo `<select>` nativo: ahí un buscador estorba más de lo que ayuda.
+- `SearchableSelect` acepta ahora ids de **texto además de numéricos** (para valores libres como el estante) y busca con el mismo criterio por palabras del resto de la app.
+- Nuevo `SearchableField`: `SearchableSelect` con su etiqueta, para usarlo donde iría un `Field`. La etiqueta va como `<span>` y no como `<label>` porque un `<label>` reenvía los clics y abriría y cerraría la lista.
+
+#### La lista se sobrepone en vez de empujar
+- Nuevo `DropdownPanel`: dibuja la lista con un **portal en `document.body`** y posición `fixed` calculada desde el disparador, así **se sobrepone al contenido** en lugar de correr los demás filtros hacia abajo.
+- Fue necesario el portal y no un simple `absolute`: el cuerpo de los modales tiene `overflow-y-auto` y su fondo un `backdrop-blur`, que crea bloque contenedor para los elementos `fixed`. Cualquier panel dibujado dentro del árbol quedaría recortado por abajo.
+- Se **reposiciona** al hacer scroll (de la ventana o de un contenedor interno, como el cuerpo del modal) y al cambiar el tamaño; se **abre hacia arriba** cuando abajo no cabe, y ajusta su alto al espacio disponible.
+- Con la lista abierta, **Escape la cierra a ella** y no al modal que la contiene.
+- `SearchableSelect` y `MultiSelectCombobox` (las categorías del proveedor) comparten ahora este panel, así que los dos se comportan igual.
+
+### Descripción en el listado y búsqueda por palabras
+
+- El listado de **Inventario** (y el de **Electrónica**, que comparte pantalla) tiene columna **Descripción**, recortada a un ancho fijo y con el texto completo en el tooltip.
+- Nuevo `src/shared/utils/search.ts`: el término se parte en palabras y **todos** los campos del producto (nombre, descripción, código interno, código manual, código de barras y estante) se buscan como **un solo texto**. Así un término puede repartirse entre el nombre y la descripción: "manguera hidráulica 3/4" encuentra el producto llamado "Manguera hidráulica" cuya descripción dice "3/4 pulgada", que antes no aparecía porque cada campo se comparaba por separado. El orden de las palabras no importa.
+- El mismo criterio se aplica en el catálogo de **Venta, Entrada y Ajuste** (`ProductCatalog`), así que los tres buscan igual que Inventario.
+
+### Ventas unificadas
+
+#### Una venta, varios productos
+- Nueva tabla **`sales`** (nota, subtotal, descuento, total, fecha) y columna **`inventory_movements.sale_id`**. Cada salida de stock queda asociada a su venta en vez de quedar suelta.
+- `createSale` crea primero la cabecera y luego las salidas ya asociadas. Devuelve el `saleId`.
+- Número de venta visible **`VTA-00001`**, derivado del id (`saleCode()` en `schema.ts`, no se guarda como columna).
+- En **Movimientos**, las ventas de varios productos se muestran como **una sola fila desplegable** con su número, el total de unidades, el **total en dinero** y la nota; al abrirla aparece una subfila por producto con su cantidad, stock resultante, precio unitario y descuento aplicado. Las de un solo producto se ven como una fila normal.
+- Nueva columna **Total** en la tabla y botón de **recibo** en cada venta: **se puede reimprimir el recibo de cualquier venta**, reconstruido con el snapshot de precios y descuentos guardado en cada línea (no con los precios actuales). Antes solo se podía imprimir en el momento.
+- El buscador también encuentra por número de venta; los filtros de tipo, fecha y letra funcionan sobre la venta completa.
+- El reporte de Excel agrega la columna **N° venta**, para amarrar cada salida con su venta.
+
+#### Migración de los datos existentes (producción)
+- La migración es **idempotente y no destructiva**: solo crea la tabla, agrega la columna y el índice si faltan.
+- `src/shared/db/backfill.ts` **reconstruye las ventas históricas**: agrupa las salidas sin `sale_id` que comparten la **misma nota** y se escribieron **dentro de 2 segundos** una de otra, sin repetir producto (una venta nunca repite producto). Corre una sola vez al arrancar; después no vuelve a encontrar nada porque las ventas nuevas ya nacen con su cabecera.
+- Los totales de esas ventas reconstruidas salen del snapshot que ya tenía cada salida (`unit_price`, `sale_total`). Las salidas anteriores a que existiera ese snapshot quedan en 0, que es lo que hay en la base.
+- Al restaurar un respaldo viejo la app se reinicia, así que la migración y la reconstrucción se aplican también sobre él.
+
+### Catálogo compartido en Entrada y Ajuste
+- El panel de **filtros + tabla** que estrenó la venta se extrajo a `ProductCatalog` (`src/modules/inventory-movements/components/ProductCatalog.tsx`): buscador por nombre/descripción/códigos/estante, botón *Solo con stock*, filtros avanzados (categoría, marca, estante, estado y rango de precio), contador "Mostrando X de Y", *Limpiar filtros* y tabla paginada con **Código · Producto · Stock · Precio**.
+- **Entrada** y **Ajuste** (`MovementFormModal`) ahora usan ese mismo catálogo en lugar del selector de un solo producto, y pasan a ser **de varios productos**: se agregan desde la tabla y cada línea tiene su contador (± y campo), con el stock actual, la diferencia que se registrará y el stock en que queda.
+  - En la **entrada** el campo son las unidades que ingresan; volver a tocar un producto ya agregado suma una unidad.
+  - En el **ajuste** el campo es el **total contado** y arranca en el stock actual del producto.
+  - Al pie: nota común a todas las líneas y resumen con el **total que ingresa** / la **diferencia neta**.
+- A diferencia de la venta, aquí **no** se ocultan ni bloquean los productos sin stock (hay que poder ingresar o contar un producto en cero).
+- `movementService.createMovements` reemplaza a `createMovement`: valida **todas** las líneas antes de escribir y registra un movimiento por producto, compartiendo la nota.
+
+### Corrección: la hora de los movimientos salía corrida
+
+- SQLite guarda `CURRENT_TIMESTAMP` en **UTC** y sin marca de zona (`"YYYY-MM-DD HH:MM:SS"`). Al parsearlo, el navegador lo tomaba como hora local y toda fecha registrada se mostraba **5 horas adelantada** (una venta de las 11:46 a. m. aparecía como 4:46 p. m.).
+- `src/shared/utils/format.ts` incorpora `parseAppDate`, que marca esas fechas como UTC antes de convertirlas a hora local; `formatDate` y `formatDateTime` la usan. Las fechas de solo día (`"YYYY-MM-DD"`, como la de ingreso) siguen tratándose como locales. **También quedan corregidos los registros ya guardados.**
+- Nuevo `localDay()` para filtrar y agrupar por **día local**: filtro *Desde/Hasta* de Movimientos, rango del reporte de Excel, contador de "movimientos de hoy" y gráfica semanal del dashboard. Antes usaban el día en UTC, así que un movimiento después de las 7 p. m. contaba para el día siguiente.
+- `todayISO()` devuelve el día local (afecta también la fecha de ingreso que traen precargada los formularios de producto y remanufacturado).
+
 ## 2026-08-05 — Venta con varios productos, registros de la aplicación
 
 ### Movimientos: una acción por tipo

@@ -46,6 +46,8 @@ export interface SaleInfo {
 
 /** Resultado de registrar una venta: una línea por producto, más los totales. */
 export interface SaleResult {
+  /** Id de la cabecera creada en `sales`. */
+  saleId: number;
   lines: { productId: number; sale: SaleInfo }[];
   /** Suma de los totales sin descuento. */
   subtotal: number;

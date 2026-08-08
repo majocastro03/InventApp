@@ -1,13 +1,15 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/shared/db/client";
-import { inventoryMovements, products, type Product } from "@/shared/db/schema";
+import { inventoryMovements, products, sales, type Product, type Sale } from "@/shared/db/schema";
 import { discountAmountFor, type DiscountConfig } from "@/shared/utils/discount";
+import { localDay } from "@/shared/utils/format";
 import { logInfo } from "@/shared/utils/log";
 import { productDiscount } from "@/modules/products/types";
 import type {
   CreateMovementInput,
   CreateSaleInput,
   MovementView,
+  ReceiptItem,
   SaleInfo,
   SaleLineInput,
   SaleResult,
@@ -23,37 +25,83 @@ export async function listMovements(): Promise<MovementView[]> {
   return rows.map((r) => ({ ...r, productName: nameMap.get(r.productId) ?? "—" }));
 }
 
+/** Cabeceras de venta, de la más reciente a la más antigua. */
+export function listSales(): Promise<Sale[]> {
+  return db.select().from(sales).orderBy(desc(sales.id));
+}
+
+/**
+ * Reconstruye las líneas de un recibo a partir del snapshot guardado en cada salida,
+ * para poder reimprimirlo después (no se recalcula con los precios actuales).
+ */
+export function receiptItemsFor(lines: MovementView[], unitOf: Map<number, string>): ReceiptItem[] {
+  return lines.map((l) => ({
+    name: l.productName,
+    unit: unitOf.get(l.productId) ?? "u",
+    sale: {
+      unitPrice: l.unitPrice,
+      discountType: l.discountType,
+      discountValue: l.discountValue,
+      finalUnitPrice: l.finalUnitPrice,
+      quantity: Math.abs(l.quantity),
+      saleTotal: l.saleTotal,
+    },
+  }));
+}
+
 /** Redondea a 3 decimales para evitar el ruido de punto flotante (ej. cables/peso). */
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 
-/** Registra una entrada o un ajuste de stock. Las ventas (salidas) van por `createSale`. */
-export async function createMovement(input: CreateMovementInput): Promise<void> {
-  const [product] = await db.select().from(products).where(eq(products.id, input.productId));
-  if (!product) throw new Error("Producto no encontrado");
-
-  let delta: number;
-  let resulting: number;
-
-  if (input.type === "in") {
-    delta = round3(Math.abs(input.amount));
-    resulting = round3(product.quantity + delta);
-  } else {
-    // Ajuste: se recibe el total contado y se guarda la diferencia.
-    resulting = Math.max(0, round3(input.amount));
-    delta = round3(resulting - product.quantity);
+/**
+ * Registra entradas o ajustes de stock: un movimiento por producto.
+ * Valida todas las líneas antes de escribir, para no dejar el registro a medias.
+ * Las ventas (salidas) van por `createSale`.
+ */
+export async function createMovements(inputs: CreateMovementInput[]): Promise<void> {
+  if (inputs.length === 0) throw new Error("No hay productos en el movimiento");
+  if (new Set(inputs.map((i) => i.productId)).size !== inputs.length) {
+    throw new Error("Hay productos repetidos en el movimiento");
   }
 
-  await db.update(products).set({ quantity: resulting }).where(eq(products.id, input.productId));
-  await db.insert(inventoryMovements).values({
-    productId: input.productId,
-    type: input.type,
-    quantity: delta,
-    resultingQty: resulting,
-    note: input.note?.trim() || null,
-  });
+  const prepared: { product: Product; input: CreateMovementInput; delta: number; resulting: number }[] = [];
 
-  const tipo = input.type === "in" ? "entrada" : "ajuste";
-  logInfo(`[movimiento] ${tipo} de "${product.name}": ${delta} → stock ${resulting}`);
+  for (const input of inputs) {
+    const [product] = await db.select().from(products).where(eq(products.id, input.productId));
+    if (!product) throw new Error("Producto no encontrado");
+
+    if (!Number.isFinite(input.amount) || input.amount < 0) {
+      throw new Error(`Cantidad inválida para "${product.name}"`);
+    }
+
+    let delta: number;
+    let resulting: number;
+
+    if (input.type === "in") {
+      delta = round3(Math.abs(input.amount));
+      if (delta <= 0) throw new Error(`La cantidad de "${product.name}" debe ser mayor a 0`);
+      resulting = round3(product.quantity + delta);
+    } else {
+      // Ajuste: se recibe el total contado y se guarda la diferencia.
+      resulting = Math.max(0, round3(input.amount));
+      delta = round3(resulting - product.quantity);
+    }
+
+    prepared.push({ product, input, delta, resulting });
+  }
+
+  for (const { product, input, delta, resulting } of prepared) {
+    await db.update(products).set({ quantity: resulting }).where(eq(products.id, product.id));
+    await db.insert(inventoryMovements).values({
+      productId: product.id,
+      type: input.type,
+      quantity: delta,
+      resultingQty: resulting,
+      note: input.note?.trim() || null,
+    });
+
+    const tipo = input.type === "in" ? "entrada" : "ajuste";
+    logInfo(`[movimiento] ${tipo} de "${product.name}": ${delta} → stock ${resulting}`);
+  }
 }
 
 /** Columnas de precio/descuento que necesita el cálculo de una venta. */
@@ -122,6 +170,14 @@ export async function createSale(input: CreateSaleInput): Promise<SaleResult> {
     prepared.push({ product, sale, resulting: round3(product.quantity - qty) });
   }
 
+  const lines = prepared.map(({ product, sale }) => ({ productId: product.id, sale }));
+  const subtotal = lines.reduce((sum, l) => sum + Math.round(l.sale.unitPrice * l.sale.quantity), 0);
+  const total = lines.reduce((sum, l) => sum + l.sale.saleTotal, 0);
+  const discountTotal = Math.max(0, subtotal - total);
+
+  // La cabecera va primero: las salidas nacen ya asociadas a su venta.
+  const [header] = await db.insert(sales).values({ note, subtotal, discountTotal, total }).returning();
+
   for (const { product, sale, resulting } of prepared) {
     await db.update(products).set({ quantity: resulting }).where(eq(products.id, product.id));
     await db.insert(inventoryMovements).values({
@@ -130,6 +186,7 @@ export async function createSale(input: CreateSaleInput): Promise<SaleResult> {
       quantity: -sale.quantity,
       resultingQty: resulting,
       note,
+      saleId: header.id,
       unitPrice: sale.unitPrice,
       discountType: sale.discountType,
       discountValue: sale.discountValue,
@@ -138,14 +195,10 @@ export async function createSale(input: CreateSaleInput): Promise<SaleResult> {
     });
   }
 
-  const lines = prepared.map(({ product, sale }) => ({ productId: product.id, sale }));
-  const subtotal = lines.reduce((sum, l) => sum + Math.round(l.sale.unitPrice * l.sale.quantity), 0);
-  const total = lines.reduce((sum, l) => sum + l.sale.saleTotal, 0);
-
   const detalle = prepared.map(({ product, sale }) => `${product.name} x${sale.quantity}`).join(", ");
-  logInfo(`[venta] ${lines.length} línea(s) · total ${total} · ${detalle}`);
+  logInfo(`[venta] #${header.id} · ${lines.length} línea(s) · total ${total} · ${detalle}`);
 
-  return { lines, subtotal, discountTotal: Math.max(0, subtotal - total), total };
+  return { saleId: header.id, lines, subtotal, discountTotal, total };
 }
 
 export async function weeklyMovementSummary(): Promise<WeeklyPoint[]> {
@@ -157,9 +210,9 @@ export async function weeklyMovementSummary(): Promise<WeeklyPoint[]> {
   for (let i = 6; i >= 0; i--) {
     const d = new Date(today);
     d.setDate(today.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
+    const key = localDay(d.toISOString());
     const value = rows
-      .filter((r) => (r.createdAt ?? "").slice(0, 10) === key)
+      .filter((r) => localDay(r.createdAt) === key)
       .reduce((sum, r) => sum + Math.abs(r.quantity), 0);
     points.push({ label: labels[d.getDay()], value });
   }

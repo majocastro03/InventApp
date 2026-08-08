@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useMemo, useRef, useState } from "preact/hooks";
 import { Check, ChevronDown, Search, X } from "lucide-preact";
 import { cn } from "@/shared/utils/cn";
+import { matchesTerms, searchTerms } from "@/shared/utils/search";
+import { DropdownPanel } from "./DropdownPanel";
 
 export interface ComboOption {
   id: number;
@@ -33,32 +35,18 @@ export function MultiSelectCombobox({
 }: MultiSelectComboboxProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const rootRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
 
-  // Cerrar al hacer clic fuera del componente.
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-        setQuery("");
-      }
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
-
-  // Enfocar el buscador al abrir.
-  useEffect(() => {
-    if (open) searchRef.current?.focus();
-  }, [open]);
+  const close = () => {
+    setOpen(false);
+    setQuery("");
+  };
 
   const labelById = useMemo(() => new Map(options.map((o) => [o.id, o.label])), [options]);
 
   const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    return term ? options.filter((o) => o.label.toLowerCase().includes(term)) : options;
+    const terms = searchTerms(query);
+    return terms.length ? options.filter((o) => matchesTerms(terms, o.label)) : options;
   }, [options, query]);
 
   const selectedOptions = useMemo(
@@ -74,16 +62,18 @@ export function MultiSelectCombobox({
   const remove = (id: number) => onChange(selected.filter((x) => x !== id));
 
   return (
-    <div ref={rootRef} class="flex flex-col gap-2">
+    <div class="w-full">
       {/* Disparador con chips de lo seleccionado */}
       <div
+        ref={triggerRef}
         role="button"
         tabIndex={0}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? close() : setOpen(true))}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            setOpen((v) => !v);
+            if (open) close();
+            else setOpen(true);
           }
         }}
         class={cn(
@@ -121,45 +111,43 @@ export function MultiSelectCombobox({
       </div>
 
       {/* Panel: buscador + lista filtrable */}
-      {open ? (
-        <div class="rounded-lg border border-border bg-panel">
-          <div class="flex items-center gap-2 border-b border-border-soft px-3 py-2">
-            <Search size={14} class="shrink-0 text-faint" />
-            <input
-              ref={searchRef}
-              value={query}
-              onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-              placeholder={searchPlaceholder}
-              class="w-full bg-transparent text-sm text-fg placeholder:text-faint focus:outline-none"
-            />
-          </div>
-          <div class="max-h-52 overflow-y-auto py-1">
-            {options.length === 0 ? (
-              <p class="px-3 py-3 text-center text-xs text-faint">{emptyLabel}</p>
-            ) : filtered.length === 0 ? (
-              <p class="px-3 py-3 text-center text-xs text-faint">{noResultsLabel}</p>
-            ) : (
-              filtered.map((o) => {
-                const isSel = selected.includes(o.id);
-                return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    onClick={() => toggle(o.id)}
-                    class={cn(
-                      "flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-hover",
-                      isSel ? "font-medium text-accent" : "text-fg",
-                    )}
-                  >
-                    <span>{o.label}</span>
-                    {isSel ? <Check size={14} class="shrink-0" /> : null}
-                  </button>
-                );
-              })
-            )}
-          </div>
+      <DropdownPanel anchorRef={triggerRef} open={open} onClose={close}>
+        <div class="flex shrink-0 items-center gap-2 border-b border-border-soft px-3 py-2">
+          <Search size={14} class="shrink-0 text-faint" />
+          <input
+            autofocus
+            value={query}
+            onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+            placeholder={searchPlaceholder}
+            class="w-full bg-transparent text-sm text-fg placeholder:text-faint focus:outline-none"
+          />
         </div>
-      ) : null}
+        <div class="min-h-0 flex-1 overflow-y-auto py-1">
+          {options.length === 0 ? (
+            <p class="px-3 py-3 text-center text-xs text-faint">{emptyLabel}</p>
+          ) : filtered.length === 0 ? (
+            <p class="px-3 py-3 text-center text-xs text-faint">{noResultsLabel}</p>
+          ) : (
+            filtered.map((o) => {
+              const isSel = selected.includes(o.id);
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => toggle(o.id)}
+                  class={cn(
+                    "flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-hover",
+                    isSel ? "font-medium text-accent" : "text-fg",
+                  )}
+                >
+                  <span>{o.label}</span>
+                  {isSel ? <Check size={14} class="shrink-0" /> : null}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </DropdownPanel>
     </div>
   );
 }

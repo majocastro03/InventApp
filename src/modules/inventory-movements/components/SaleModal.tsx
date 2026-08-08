@@ -1,27 +1,20 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { Check, Minus, PackageSearch, Plus, ShoppingCart, SlidersHorizontal, Trash2, X } from "lucide-preact";
+import { Minus, Plus, ShoppingCart, Trash2, X } from "lucide-preact";
 import { Modal } from "@/shared/components/ui/Modal";
 import { Button } from "@/shared/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/shared/components/ui/Field";
 import { CurrencyInput } from "@/shared/components/ui/CurrencyInput";
-import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
-import { SearchInput } from "@/shared/components/Filters";
 import { useToast } from "@/shared/components/ui/Toast";
 import { cn } from "@/shared/utils/cn";
 import { formatCurrency, formatNumber } from "@/shared/utils/format";
 import { unitShort, toUnit } from "@/shared/utils/units";
 import { discountAmountFor, type DiscountType } from "@/shared/utils/discount";
-import { stockStatusLabel, type StockStatus } from "@/shared/utils/stock";
+import { saleCode } from "@/shared/db/schema";
 import { productDiscount, type ProductView } from "@/modules/products/types";
 import { createSale, saleInfoFor } from "../services/movementService";
 import type { MovementDiscountMode, ReceiptItem } from "../types";
+import { ProductCatalog, codeOf } from "./ProductCatalog";
 import { SaleReceiptModal } from "./SaleReceiptModal";
-
-/** Productos por página en la tabla del catálogo. */
-const PAGE_SIZE = 7;
-
-/** Valor especial del filtro de estante para los productos sin ubicación asignada. */
-const NO_SHELF = "__sin_estante__";
 
 interface CartLine {
   product: ProductView;
@@ -38,6 +31,8 @@ interface ReceiptData {
   date: string;
   /** Código del producto cuando la venta es de un solo ítem. */
   code: string | null;
+  /** Número de la venta (VTA-00001). */
+  saleCode: string;
 }
 
 interface SaleModalProps {
@@ -53,29 +48,6 @@ const discountModeOptions: { value: MovementDiscountMode; label: string }[] = [
   { value: "manual", label: "Manual" },
 ];
 
-/** Color del stock según su estado, igual que el badge de Inventario. */
-const stockTone: Record<StockStatus, string> = {
-  normal: "text-fg",
-  low: "text-amber-400",
-  critical: "text-red-400",
-};
-
-/** Código visible del producto (el mismo criterio que usa la etiqueta impresa). */
-const codeOf = (p: ProductView): string =>
-  p.internalCode || p.manualCode || `INV-${String(p.id).padStart(5, "0")}`;
-
-/** Busca en los mismos campos que el buscador de Inventario. */
-function matches(p: ProductView, term: string): boolean {
-  return (
-    p.name.toLowerCase().includes(term) ||
-    (p.description ?? "").toLowerCase().includes(term) ||
-    (p.internalCode ?? "").toLowerCase().includes(term) ||
-    (p.manualCode ?? "").toLowerCase().includes(term) ||
-    (p.barcode ?? "").toLowerCase().includes(term) ||
-    (p.shelfLocation ?? "").toLowerCase().includes(term)
-  );
-}
-
 /** True si el producto tiene un descuento configurado (activo o no) que descuenta algo. */
 const hasConfiguredDiscount = (p: ProductView): boolean =>
   discountAmountFor(p.price, { ...productDiscount(p), active: true }) > 0;
@@ -83,91 +55,17 @@ const hasConfiguredDiscount = (p: ProductView): boolean =>
 export function SaleModal({ open, onClose, products, onSaved }: SaleModalProps) {
   const toast = useToast();
 
-  // Filtros del catálogo (los avanzados se muestran con "Más filtros").
-  const [search, setSearch] = useState("");
-  const [onlyInStock, setOnlyInStock] = useState(true);
-  const [showFilters, setShowFilters] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [brandFilter, setBrandFilter] = useState("");
-  const [shelfFilter, setShelfFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-
   const [lines, setLines] = useState<CartLine[]>([]);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
 
-  const clearFilters = () => {
-    setSearch("");
-    setOnlyInStock(true);
-    setCategoryFilter("");
-    setBrandFilter("");
-    setShelfFilter("");
-    setStatusFilter("");
-    setMinPrice("");
-    setMaxPrice("");
-  };
-
   useEffect(() => {
     if (open) {
-      clearFilters();
-      setShowFilters(false);
       setLines([]);
       setNote("");
     }
   }, [open]);
-
-  // Opciones de los filtros, tomadas de los mismos productos.
-  const options = useMemo(() => {
-    const categories = new Map<number, string>();
-    const brands = new Map<number, string>();
-    const shelves = new Map<string, string>();
-    let hasNoShelf = false;
-    for (const p of products) {
-      if (p.categoryId && p.categoryName) categories.set(p.categoryId, p.categoryName);
-      if (p.brandId && p.brandName) brands.set(p.brandId, p.brandName);
-      const shelf = (p.shelfLocation ?? "").trim();
-      if (shelf) shelves.set(shelf.toLowerCase(), shelf);
-      else hasNoShelf = true;
-    }
-    const named = (m: Map<number, string>) =>
-      [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "es"));
-    return {
-      categories: named(categories),
-      brands: named(brands),
-      shelves: [...shelves.values()].sort((a, b) => a.localeCompare(b, "es", { numeric: true })),
-      hasNoShelf,
-    };
-  }, [products]);
-
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    const min = minPrice ? Number(minPrice) : null;
-    const max = maxPrice ? Number(maxPrice) : null;
-    return products.filter((p) => {
-      if (onlyInStock && p.quantity <= 0) return false;
-      if (categoryFilter && p.categoryId !== Number(categoryFilter)) return false;
-      if (brandFilter && p.brandId !== Number(brandFilter)) return false;
-      if (shelfFilter) {
-        const shelf = (p.shelfLocation ?? "").trim();
-        if (shelfFilter === NO_SHELF ? !!shelf : shelf.toLowerCase() !== shelfFilter.toLowerCase()) return false;
-      }
-      if (statusFilter && p.status !== statusFilter) return false;
-      if (min != null && p.finalPrice < min) return false;
-      if (max != null && p.finalPrice > max) return false;
-      if (term && !matches(p, term)) return false;
-      return true;
-    });
-  }, [products, search, onlyInStock, categoryFilter, brandFilter, shelfFilter, statusFilter, minPrice, maxPrice]);
-
-  const { page, setPage, pageCount, slice } = usePagination(filtered, PAGE_SIZE);
-
-  const advancedCount = [categoryFilter, brandFilter, shelfFilter, statusFilter, minPrice, maxPrice].filter(
-    Boolean,
-  ).length;
-  const filtersActive = !!search || !onlyInStock || advancedCount > 0;
 
   const addProduct = (p: ProductView) => {
     if (p.quantity <= 0) return;
@@ -280,6 +178,7 @@ export function SaleModal({ open, onClose, products, onSaved }: SaleModalProps) 
         note: note.trim(),
         date: new Date().toISOString(),
         code: lines.length === 1 ? codeOf(lines[0].product) : null,
+        saleCode: saleCode(result.saleId),
       });
       onClose();
     } catch (err) {
@@ -312,227 +211,15 @@ export function SaleModal({ open, onClose, products, onSaved }: SaleModalProps) 
       >
         <div class="grid grid-cols-1 gap-5 lg:h-[64vh] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           {/* ───────── Catálogo: filtros + tabla ───────── */}
-          <section class="flex min-h-0 flex-col gap-3">
-            <div class="shrink-0 rounded-xl border border-border bg-panel-2 p-3">
-              <div class="flex flex-col gap-2.5">
-                <SearchInput
-                  placeholder="Buscar por nombre, código o estante..."
-                  value={search}
-                  onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
-                />
-
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setOnlyInStock((v) => !v)}
-                    class={cn(
-                      "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
-                      onlyInStock
-                        ? "border-accent bg-accent/15 text-accent"
-                        : "border-border bg-panel text-muted hover:text-fg",
-                    )}
-                  >
-                    <Check size={13} class={onlyInStock ? "" : "opacity-30"} />
-                    Solo con stock
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowFilters((v) => !v)}
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition-colors hover:text-fg"
-                  >
-                    <SlidersHorizontal size={13} />
-                    {showFilters ? "Menos filtros" : "Más filtros"}
-                    {advancedCount > 0 ? (
-                      <span class="rounded-full bg-accent/20 px-1.5 text-[10px] text-accent">{advancedCount}</span>
-                    ) : null}
-                  </button>
-                </div>
-
-                {showFilters ? (
-                  <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <Select
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter((e.target as HTMLSelectElement).value)}
-                    >
-                      <option value="">Todas las categorías</option>
-                      {options.categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </Select>
-                    <Select value={brandFilter} onChange={(e) => setBrandFilter((e.target as HTMLSelectElement).value)}>
-                      <option value="">Todas las marcas</option>
-                      {options.brands.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </Select>
-                    <Select value={shelfFilter} onChange={(e) => setShelfFilter((e.target as HTMLSelectElement).value)}>
-                      <option value="">Todos los estantes</option>
-                      {options.shelves.map((s) => (
-                        <option key={s} value={s}>
-                          Estante {s}
-                        </option>
-                      ))}
-                      {options.hasNoShelf ? <option value={NO_SHELF}>Sin estante asignado</option> : null}
-                    </Select>
-                    <Select
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}
-                    >
-                      <option value="">Cualquier estado</option>
-                      {(Object.keys(stockStatusLabel) as StockStatus[]).map((s) => (
-                        <option key={s} value={s}>
-                          {stockStatusLabel[s]}
-                        </option>
-                      ))}
-                    </Select>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="1000"
-                      placeholder="Precio mínimo"
-                      value={minPrice}
-                      onInput={(e) => setMinPrice((e.target as HTMLInputElement).value)}
-                    />
-                    <Input
-                      type="number"
-                      min="0"
-                      step="1000"
-                      placeholder="Precio máximo"
-                      value={maxPrice}
-                      onInput={(e) => setMaxPrice((e.target as HTMLInputElement).value)}
-                    />
-                  </div>
-                ) : null}
-
-                <div class="flex items-center justify-between text-[11px] text-faint">
-                  <span>
-                    Mostrando {filtered.length} de {products.length}
-                  </span>
-                  {filtersActive ? (
-                    <button
-                      type="button"
-                      onClick={clearFilters}
-                      class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-muted transition-colors hover:bg-subtle hover:text-fg"
-                    >
-                      <X size={12} />
-                      Limpiar filtros
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-
-            <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-panel-2">
-              {filtered.length === 0 ? (
-                <div class="flex flex-1 flex-col items-center justify-center gap-1 px-4 py-10 text-center">
-                  <PackageSearch size={22} class="text-faint" />
-                  <p class="text-sm text-muted">Sin productos</p>
-                  <p class="text-xs text-faint">No hay productos que coincidan con el filtro.</p>
-                </div>
-              ) : (
-                <>
-                  <div class="min-h-0 flex-1 overflow-y-auto">
-                    <table class="w-full table-fixed text-sm">
-                      <thead class="sticky top-0 z-10 bg-panel-2">
-                        <tr class="border-b border-border text-left text-[11px] uppercase tracking-wide text-faint">
-                          <th class="w-28 px-3 py-2 font-medium">Código</th>
-                          <th class="px-3 py-2 font-medium">Producto</th>
-                          <th class="w-20 px-2 py-2 text-center font-medium">Stock</th>
-                          <th class="w-28 px-2 py-2 text-right font-medium">Precio</th>
-                          <th class="w-10 px-2 py-2">
-                            <span class="sr-only">Agregar</span>
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {slice.map((p) => {
-                          const u = unitShort[toUnit(p.unit)];
-                          const inCart = lines.some((l) => l.product.id === p.id);
-                          const noStock = p.quantity <= 0;
-                          return (
-                            <tr
-                              key={p.id}
-                              onClick={() => addProduct(p)}
-                              class={cn(
-                                "border-b border-border-soft last:border-0",
-                                noStock ? "opacity-50" : "cursor-pointer hover:bg-hover",
-                              )}
-                            >
-                              {/* El código tiene columna propia: es por donde buscan en el taller. */}
-                              <td class="px-3 py-2">
-                                <div class="truncate font-semibold tabular-nums text-fg" title={codeOf(p)}>
-                                  {codeOf(p)}
-                                </div>
-                                {p.shelfLocation ? (
-                                  <div class="truncate text-[11px] text-faint">Est. {p.shelfLocation}</div>
-                                ) : null}
-                              </td>
-                              <td class="px-3 py-2">
-                                <div class="truncate text-[13px] font-medium text-fg" title={p.name}>
-                                  {p.name}
-                                </div>
-                                {p.description ? (
-                                  <div class="truncate text-[11px] text-faint" title={p.description}>
-                                    {p.description}
-                                  </div>
-                                ) : null}
-                              </td>
-                              <td class={cn("px-2 py-2 text-center text-xs tabular-nums", stockTone[p.status])}>
-                                {formatNumber(p.quantity)} {u}
-                              </td>
-                              <td class="px-2 py-2 text-right tabular-nums text-fg">
-                                {formatCurrency(p.finalPrice)}
-                                {p.discountAmount > 0 ? (
-                                  <div class="text-[11px] text-faint line-through">{formatCurrency(p.price)}</div>
-                                ) : null}
-                              </td>
-                              <td class="px-2 py-2 text-right">
-                                <button
-                                  type="button"
-                                  disabled={noStock}
-                                  title={noStock ? "Sin stock" : inCart ? "Agregar otra unidad" : "Agregar a la venta"}
-                                  aria-label={noStock ? "Sin stock" : "Agregar a la venta"}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    addProduct(p);
-                                  }}
-                                  class={cn(
-                                    "inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors disabled:cursor-not-allowed",
-                                    inCart
-                                      ? "border-accent bg-accent/15 text-accent"
-                                      : "border-border text-muted hover:bg-hover hover:text-fg",
-                                  )}
-                                >
-                                  {inCart ? <Check size={14} /> : <Plus size={14} />}
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div class="shrink-0 border-t border-border px-3 py-2">
-                    <Pagination
-                      page={page}
-                      pageCount={pageCount}
-                      total={filtered.length}
-                      pageSize={PAGE_SIZE}
-                      onPage={setPage}
-                      label="productos"
-                      compact
-                    />
-                  </div>
-                </>
-              )}
-            </div>
-          </section>
+          <ProductCatalog
+            products={products}
+            selectedIds={lines.map((l) => l.product.id)}
+            onPick={addProduct}
+            requireStock
+            defaultOnlyInStock
+            resetKey={open}
+            addLabel="Agregar a la venta"
+          />
 
           {/* ───────── Resumen de la venta ───────── */}
           <section class="flex min-h-0 flex-col gap-3 lg:border-l lg:border-border lg:pl-5">
@@ -772,6 +459,7 @@ export function SaleModal({ open, onClose, products, onSaved }: SaleModalProps) 
         note={receipt?.note ?? ""}
         date={receipt?.date ?? ""}
         code={receipt?.code ?? null}
+        saleCode={receipt?.saleCode}
       />
     </>
   );

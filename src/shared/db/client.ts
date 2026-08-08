@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/sqlite-proxy";
 import * as schema from "./schema";
 import { getExecutor } from "./exec";
 import { runMigrations } from "./migrate";
+import { backfillSales } from "./backfill";
 import { seedDefaults } from "./seed";
 
 export const db = drizzle(
@@ -25,6 +26,8 @@ export function initDb(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
       await runMigrations();
+      // Después de las migraciones: necesita la columna sale_id ya creada.
+      await backfillSales();
       await seedDefaults();
     })();
   }

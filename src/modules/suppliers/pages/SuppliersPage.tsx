@@ -5,6 +5,7 @@ import { Card } from "@/shared/components/ui/Card";
 import { Button } from "@/shared/components/ui/Button";
 import { Modal } from "@/shared/components/ui/Modal";
 import { Field, Input, Select } from "@/shared/components/ui/Field";
+import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { ImageInput } from "@/shared/components/ui/ImageInput";
 import { MultiSelectCombobox } from "@/shared/components/ui/MultiSelectCombobox";
 import { FilterBar, SearchInput } from "@/shared/components/Filters";
@@ -283,14 +284,13 @@ export function SuppliersPage() {
                 <option value="nit">NIT</option>
                 <option value="cc">Cédula</option>
               </Select>
-              <Select value={categoryFilter} onChange={(e) => setCategoryFilter((e.target as HTMLSelectElement).value)}>
-                <option value="">Toda categoría</option>
-                {data.categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+              <SearchableSelect
+                options={data.categories.map((c) => ({ id: String(c.id), label: c.name }))}
+                value={categoryFilter || null}
+                onChange={(id) => setCategoryFilter(id == null ? "" : String(id))}
+                clearLabel="Toda categoría"
+                searchPlaceholder="Buscar categoría..."
+              />
               <Select value={usageFilter} onChange={(e) => setUsageFilter((e.target as HTMLSelectElement).value)}>
                 <option value="">Todos</option>
                 <option value="with">Con productos</option>

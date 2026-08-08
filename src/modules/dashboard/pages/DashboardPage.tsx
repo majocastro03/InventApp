@@ -5,7 +5,7 @@ import { Card, CardHeader } from "@/shared/components/ui/Card";
 import { AreaChart } from "@/shared/components/AreaChart";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { useAsync } from "@/shared/hooks/useAsync";
-import { formatCurrency, formatCurrencyCompact, formatDateTime, todayISO } from "@/shared/utils/format";
+import { formatCurrency, formatCurrencyCompact, formatDateTime, localDay, todayISO } from "@/shared/utils/format";
 import { listProducts, computeStats } from "@/modules/products/services/productService";
 import type { ProductView } from "@/modules/products/types";
 import { listMovements, weeklyMovementSummary } from "@/modules/inventory-movements/services/movementService";
@@ -44,7 +44,7 @@ export function DashboardPage() {
   }, []);
 
   const today = todayISO();
-  const movementsToday = data?.movements.filter((m) => (m.createdAt ?? "").slice(0, 10) === today).length ?? 0;
+  const movementsToday = data?.movements.filter((m) => localDay(m.createdAt) === today).length ?? 0;
 
   return (
     <div>

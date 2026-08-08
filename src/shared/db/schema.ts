@@ -71,6 +71,21 @@ export const products = sqliteTable("products", {
   createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
 });
 
+/**
+ * Cabecera de una venta: agrupa las salidas de stock de todos sus productos.
+ * Los totales quedan guardados como snapshot para que el recibo siga siendo fiel
+ * aunque después cambien los precios de los productos.
+ */
+export const sales = sqliteTable("sales", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  note: text("note"),
+  /** Suma de las líneas sin descuento. */
+  subtotal: real("subtotal").notNull().default(0),
+  discountTotal: real("discount_total").notNull().default(0),
+  total: real("total").notNull().default(0),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
 export type MovementType = "in" | "out" | "adjustment";
 
 export const inventoryMovements = sqliteTable("inventory_movements", {
@@ -82,6 +97,8 @@ export const inventoryMovements = sqliteTable("inventory_movements", {
   quantity: real("quantity").notNull(),
   resultingQty: real("resulting_qty").notNull(),
   note: text("note"),
+  /** Venta a la que pertenece esta salida. Null en entradas y ajustes. */
+  saleId: integer("sale_id").references(() => sales.id),
   // Snapshot de venta (solo salidas): precios y descuento aplicados en ese momento.
   unitPrice: real("unit_price").notNull().default(0),
   discountType: text("discount_type").$type<DiscountType>(),
@@ -90,6 +107,9 @@ export const inventoryMovements = sqliteTable("inventory_movements", {
   saleTotal: real("sale_total").notNull().default(0),
   createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
 });
+
+/** Número visible de una venta, derivado de su id (no se guarda). */
+export const saleCode = (id: number): string => `VTA-${String(id).padStart(5, "0")}`;
 
 export type RemanufactureStatus = "in_process" | "finished";
 
@@ -167,6 +187,8 @@ export type Product = typeof products.$inferSelect;
 export type NewProduct = typeof products.$inferInsert;
 export type InventoryMovement = typeof inventoryMovements.$inferSelect;
 export type NewInventoryMovement = typeof inventoryMovements.$inferInsert;
+export type Sale = typeof sales.$inferSelect;
+export type NewSale = typeof sales.$inferInsert;
 export type Remanufacture = typeof remanufactures.$inferSelect;
 export type NewRemanufacture = typeof remanufactures.$inferInsert;
 export type RemanufactureMaterial = typeof remanufactureMaterials.$inferSelect;

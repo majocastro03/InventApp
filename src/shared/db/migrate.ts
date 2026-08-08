@@ -55,6 +55,14 @@ const STATEMENTS = [
     inventory TEXT NOT NULL DEFAULT 'general',
     created_at TEXT DEFAULT (CURRENT_TIMESTAMP)
   )`,
+  `CREATE TABLE IF NOT EXISTS sales (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    note TEXT,
+    subtotal REAL NOT NULL DEFAULT 0,
+    discount_total REAL NOT NULL DEFAULT 0,
+    total REAL NOT NULL DEFAULT 0,
+    created_at TEXT DEFAULT (CURRENT_TIMESTAMP)
+  )`,
   `CREATE TABLE IF NOT EXISTS inventory_movements (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     product_id INTEGER NOT NULL REFERENCES products(id),
@@ -62,6 +70,7 @@ const STATEMENTS = [
     quantity REAL NOT NULL,
     resulting_qty REAL NOT NULL,
     note TEXT,
+    sale_id INTEGER REFERENCES sales(id),
     unit_price REAL NOT NULL DEFAULT 0,
     discount_type TEXT,
     discount_value REAL NOT NULL DEFAULT 0,
@@ -131,6 +140,7 @@ const INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_products_name ON products(name)`,
   `CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id)`,
   `CREATE INDEX IF NOT EXISTS idx_movements_product ON inventory_movements(product_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_movements_sale ON inventory_movements(sale_id)`,
   `CREATE INDEX IF NOT EXISTS idx_reman_materials_reman ON remanufacture_materials(remanufacture_id)`,
   `CREATE INDEX IF NOT EXISTS idx_products_inventory ON products(inventory)`,
   `CREATE INDEX IF NOT EXISTS idx_supplier_categories_supplier ON supplier_categories(supplier_id)`,
@@ -168,6 +178,9 @@ const COLUMN_ADDITIONS: Record<string, Record<string, string>> = {
     image: "TEXT",
   },
   inventory_movements: {
+    // Sin REFERENCES: en un ALTER TABLE la columna nueva ya nace en NULL y las claves
+    // foráneas no están activadas, así que solo añadiría ruido al DDL.
+    sale_id: "INTEGER",
     unit_price: "REAL NOT NULL DEFAULT 0",
     discount_type: "TEXT",
     discount_value: "REAL NOT NULL DEFAULT 0",

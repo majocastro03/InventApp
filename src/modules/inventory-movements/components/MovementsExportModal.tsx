@@ -4,9 +4,9 @@ import { Modal } from "@/shared/components/ui/Modal";
 import { Button } from "@/shared/components/ui/Button";
 import { Field, Input, Select } from "@/shared/components/ui/Field";
 import { useToast } from "@/shared/components/ui/Toast";
-import { formatDateTime } from "@/shared/utils/format";
+import { formatDateTime, localDay } from "@/shared/utils/format";
 import { exportToExcel } from "@/modules/imports/services/excel";
-import type { MovementType } from "@/shared/db/schema";
+import { saleCode, type MovementType } from "@/shared/db/schema";
 import type { MovementView } from "../types";
 
 interface MovementsExportModalProps {
@@ -49,7 +49,7 @@ export function MovementsExportModal({ open, onClose, movements }: MovementsExpo
     if (rangeInvalid) return [];
     return movements.filter((m) => {
       if (typeFilter && m.type !== typeFilter) return false;
-      const day = (m.createdAt ?? "").slice(0, 10);
+      const day = localDay(m.createdAt);
       if (dateFrom && (!day || day < dateFrom)) return false;
       if (dateTo && (!day || day > dateTo)) return false;
       return true;
@@ -77,6 +77,7 @@ export function MovementsExportModal({ open, onClose, movements }: MovementsExpo
     try {
       const headers = [
         "Fecha",
+        "N° venta",
         "Producto",
         "Tipo",
         "Cantidad",
@@ -93,6 +94,7 @@ export function MovementsExportModal({ open, onClose, movements }: MovementsExpo
       };
       const rows: (string | number)[][] = selected.map((m) => [
         formatDateTime(m.createdAt),
+        m.saleId != null ? saleCode(m.saleId) : "",
         m.productName,
         TYPE_LABEL[m.type],
         m.quantity,

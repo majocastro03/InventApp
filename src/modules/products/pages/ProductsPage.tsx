@@ -8,6 +8,7 @@ import { Card } from "@/shared/components/ui/Card";
 import { Button } from "@/shared/components/ui/Button";
 import { Badge } from "@/shared/components/ui/Badge";
 import { Input, Select } from "@/shared/components/ui/Field";
+import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { FilterBar, SearchInput } from "@/shared/components/Filters";
 import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
@@ -19,6 +20,7 @@ import { useAsync } from "@/shared/hooks/useAsync";
 import { formatCurrency, formatCurrencyCompact, formatNumber } from "@/shared/utils/format";
 import { unitShort, toUnit } from "@/shared/utils/units";
 import { stockStatusLabel, stockStatusTone, type StockStatus } from "@/shared/utils/stock";
+import { matchesTerms, searchTerms } from "@/shared/utils/search";
 import type { InventoryKind } from "@/shared/db/schema";
 import { listCategories } from "@/modules/categories/services/categoryService";
 import { listBrands } from "@/modules/brands/services/brandService";
@@ -130,7 +132,7 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
 
   const filtered = useMemo(() => {
     if (!data) return [];
-    const term = search.trim().toLowerCase();
+    const terms = searchTerms(search);
     const min = minPrice ? Number(minPrice) : null;
     const max = maxPrice ? Number(maxPrice) : null;
     return data.products.filter((p) => {
@@ -145,15 +147,9 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
       if (letterFilter && initialOf(p.name) !== letterFilter) return false;
       if (min != null && p.finalPrice < min) return false;
       if (max != null && p.finalPrice > max) return false;
-      if (term) {
-        const matchesTerm =
-          p.name.toLowerCase().includes(term) ||
-          (p.description ?? "").toLowerCase().includes(term) ||
-          (p.internalCode ?? "").toLowerCase().includes(term) ||
-          (p.manualCode ?? "").toLowerCase().includes(term) ||
-          (p.barcode ?? "").toLowerCase().includes(term) ||
-          (p.shelfLocation ?? "").toLowerCase().includes(term);
-        if (!matchesTerm) return false;
+      // Nombre y descripción van juntos: el término puede repartirse entre los dos.
+      if (!matchesTerms(terms, p.name, p.description, p.internalCode, p.manualCode, p.barcode, p.shelfLocation)) {
+        return false;
       }
       return true;
     });
@@ -254,39 +250,37 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                   value={search}
                   onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
                 />
-                <Select value={categoryFilter} onChange={(e) => setCategoryFilter((e.target as HTMLSelectElement).value)}>
-                  <option value="">Todas las categorías</option>
-                  {data.categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-                <Select value={brandFilter} onChange={(e) => setBrandFilter((e.target as HTMLSelectElement).value)}>
-                  <option value="">Todas las marcas</option>
-                  {data.brands.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </Select>
-                <Select value={supplierFilter} onChange={(e) => setSupplierFilter((e.target as HTMLSelectElement).value)}>
-                  <option value="">Todos los proveedores</option>
-                  {data.suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </Select>
-                <Select value={shelfFilter} onChange={(e) => setShelfFilter((e.target as HTMLSelectElement).value)}>
-                  <option value="">Todos los estantes</option>
-                  {shelves.list.map((s) => (
-                    <option key={s} value={s}>
-                      Estante {s}
-                    </option>
-                  ))}
-                  {shelves.hasNone ? <option value={NO_SHELF}>Sin estante asignado</option> : null}
-                </Select>
+                <SearchableSelect
+                  options={data.categories.map((c) => ({ id: String(c.id), label: c.name }))}
+                  value={categoryFilter || null}
+                  onChange={(id) => setCategoryFilter(id == null ? "" : String(id))}
+                  clearLabel="Todas las categorías"
+                  searchPlaceholder="Buscar categoría..."
+                />
+                <SearchableSelect
+                  options={data.brands.map((b) => ({ id: String(b.id), label: b.name }))}
+                  value={brandFilter || null}
+                  onChange={(id) => setBrandFilter(id == null ? "" : String(id))}
+                  clearLabel="Todas las marcas"
+                  searchPlaceholder="Buscar marca..."
+                />
+                <SearchableSelect
+                  options={data.suppliers.map((s) => ({ id: String(s.id), label: s.name }))}
+                  value={supplierFilter || null}
+                  onChange={(id) => setSupplierFilter(id == null ? "" : String(id))}
+                  clearLabel="Todos los proveedores"
+                  searchPlaceholder="Buscar proveedor..."
+                />
+                <SearchableSelect
+                  options={[
+                    ...shelves.list.map((s) => ({ id: s, label: `Estante ${s}` })),
+                    ...(shelves.hasNone ? [{ id: NO_SHELF, label: "Sin estante asignado" }] : []),
+                  ]}
+                  value={shelfFilter || null}
+                  onChange={(id) => setShelfFilter(id == null ? "" : String(id))}
+                  clearLabel="Todos los estantes"
+                  searchPlaceholder="Buscar estante..."
+                />
                 <Select value={statusFilter} onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}>
                   <option value="">Cualquier estado</option>
                   {(Object.keys(stockStatusLabel) as StockStatus[]).map((s) => (
@@ -336,6 +330,7 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                   <thead>
                     <tr class="border-b border-border text-left text-xs uppercase tracking-wide text-faint">
                       <th class="px-6 py-3 font-medium">Producto</th>
+                      <th class="px-6 py-3 font-medium">Descripción</th>
                       <th class="px-6 py-3 font-medium">Categoría</th>
                       <th class="px-6 py-3 font-medium">Marca</th>
                       <th class="px-6 py-3 text-center font-medium">Estante</th>
@@ -364,6 +359,15 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                                 <div class="text-xs text-faint">{p.internalCode ?? "—"}</div>
                               </div>
                             </div>
+                          </td>
+                          <td class="px-6 py-3.5 text-muted">
+                            {p.description ? (
+                              <div class="max-w-[16rem] truncate" title={p.description}>
+                                {p.description}
+                              </div>
+                            ) : (
+                              <span class="text-faint">—</span>
+                            )}
                           </td>
                           <td class="px-6 py-3.5 text-muted">{p.categoryName ?? "—"}</td>
                           <td class="px-6 py-3.5 text-muted">{p.brandName ?? "—"}</td>
