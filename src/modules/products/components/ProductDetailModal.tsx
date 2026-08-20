@@ -6,6 +6,7 @@ import { Badge } from "@/shared/components/ui/Badge";
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from "@/shared/utils/format";
 import { unitLabel, unitShort, toUnit } from "@/shared/utils/units";
 import { stockStatusLabel, stockStatusTone } from "@/shared/utils/stock";
+import { profitPercentFor } from "@/shared/utils/pricing";
 import type { ProductView } from "../types";
 
 interface ProductDetailModalProps {
@@ -22,7 +23,9 @@ export function ProductDetailModal({ open, onClose, product, onEdit, onPrint }: 
   const p = product;
   const u = toUnit(p.unit);
   const utility = p.finalPrice - p.cost;
-  const marginPercent = p.cost > 0 ? (utility / p.cost) * 100 : null;
+  // El porcentaje se muestra con la misma lectura con que se calculó el precio.
+  const profitMode = p.profitMode ?? "margin";
+  const profitPercent = profitPercentFor(p.cost, p.finalPrice, profitMode);
   const inventoryValue = p.finalPrice * p.quantity;
 
   return (
@@ -119,8 +122,10 @@ export function ProductDetailModal({ open, onClose, product, onEdit, onPrint }: 
             <Row
               label="Utilidad por unidad"
               value={
-                marginPercent != null
-                  ? `${formatCurrency(utility)} (${formatNumber(Math.round(marginPercent))} %)`
+                profitPercent != null
+                  ? `${formatCurrency(utility)} (${formatNumber(Math.round(profitPercent))} % ${
+                      profitMode === "margin" ? "de margen" : "sobre el costo"
+                    })`
                   : formatCurrency(utility)
               }
               tone={utility < 0 ? "danger" : undefined}

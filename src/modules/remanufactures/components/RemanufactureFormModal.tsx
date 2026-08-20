@@ -8,8 +8,19 @@ import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { ImageInput } from "@/shared/components/ui/ImageInput";
 import { useToast } from "@/shared/components/ui/Toast";
 import { cn } from "@/shared/utils/cn";
-import { formatCurrency, todayISO } from "@/shared/utils/format";
+import { formatCurrency, formatNumber, todayISO } from "@/shared/utils/format";
 import { discountAmountFor, type DiscountConfig, type DiscountType } from "@/shared/utils/discount";
+import {
+  loadRoundingPref,
+  maxProfitPercent,
+  PROFIT_MODE_HINT,
+  PROFIT_MODE_LABEL,
+  priceFromProfit,
+  ROUNDING_STEPS,
+  saveRoundingPref,
+  type ProfitMode,
+  type RoundingConfig,
+} from "@/shared/utils/pricing";
 import type { RemanufactureStatus } from "@/shared/db/schema";
 import type { ProductView } from "@/modules/products/types";
 import {
@@ -42,6 +53,7 @@ interface FormState {
   laborCost: string;
   salePrice: string;
   profitPct: string;
+  profitMode: ProfitMode;
   discountActive: boolean;
   discountType: DiscountType;
   discountPercent: string;
@@ -59,6 +71,7 @@ const emptyForm = (): FormState => ({
   laborCost: "",
   salePrice: "",
   profitPct: "",
+  profitMode: "margin",
   discountActive: false,
   discountType: "percent",
   discountPercent: "0",
@@ -76,6 +89,7 @@ const fromRemanufacture = (r: RemanufactureView): FormState => ({
   laborCost: String(r.laborCost),
   salePrice: String(r.salePrice),
   profitPct: r.profitPercent ? String(r.profitPercent) : "",
+  profitMode: r.profitMode ?? "margin",
   discountActive: r.discountActive,
   discountType: r.discountType,
   discountPercent: String(r.discountPercent ?? 0),
@@ -90,6 +104,8 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
   const toast = useToast();
   const [form, setForm] = useState<FormState>(emptyForm());
   const [materials, setMaterials] = useState<MaterialRow[]>([]);
+  // Comodidad de captura, no dato del remanufacturado: se recuerda entre sesiones.
+  const [rounding, setRounding] = useState<RoundingConfig>(loadRoundingPref);
   const [saving, setSaving] = useState(false);
   const rowKey = useRef(0);
   const isEdit = remanufacture != null;
@@ -166,15 +182,29 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
   // El precio de venta final (con descuento) no puede quedar por debajo del costo total.
   const belowCost = salePrice > 0 && finalSale < totalCost;
 
-  // Calcular el precio de venta a partir del margen de ganancia sobre el costo total.
-  const applyMargin = () => {
+  // Calcular el precio de venta con el modo elegido (margen sobre la venta o recargo sobre el costo).
+  const maxPct = maxProfitPercent(form.profitMode);
+  const previewPrice = priceFromProfit(totalCost, num(form.profitPct), form.profitMode, rounding);
+  const applyProfit = () => {
     if (totalCost <= 0) {
       toast.error("Primero registra el costo (materiales y/o mano de obra)");
       return;
     }
-    const pct = num(form.profitPct);
-    const computed = Math.round(totalCost * (1 + pct / 100));
-    setForm((prev) => ({ ...prev, salePrice: String(computed) }));
+    if (previewPrice == null) {
+      toast.error(
+        maxPct == null ? "El porcentaje no puede ser negativo" : `El margen debe estar entre 0 y ${maxPct} %`,
+      );
+      return;
+    }
+    setForm((prev) => ({ ...prev, salePrice: String(previewPrice) }));
+  };
+
+  const updateRounding = (patch: Partial<RoundingConfig>) => {
+    setRounding((prev) => {
+      const next = { ...prev, ...patch };
+      saveRoundingPref(next);
+      return next;
+    });
   };
 
   const submit = async (e: Event) => {
@@ -214,6 +244,7 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
       laborCost: num(form.laborCost),
       salePrice: num(form.salePrice),
       profitPercent: num(form.profitPct),
+      profitMode: form.profitMode,
       discountActive: form.discountActive,
       discountType: form.discountType,
       discountPercent: num(form.discountPercent),
@@ -378,26 +409,72 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
         </div>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Mano de obra (COP)" hint="Valor del trabajo del empleado">
+          <Field label="Mano de obra (COP)" hint="Valor del trabajo del empleado" class="sm:col-span-2">
             <CurrencyInput value={form.laborCost} onValueChange={setVal("laborCost")} />
           </Field>
 
-          <Field label="Margen de ganancia (%)" hint="Calcula el precio de venta sobre el costo total">
-            <div class="flex gap-2">
-              <Input
-                type="number"
-                min="0"
-                step="1"
-                class="flex-1"
-                value={form.profitPct}
-                onInput={set("profitPct")}
-                placeholder="Ej. 10"
-              />
-              <Button type="button" variant="secondary" onClick={applyMargin} disabled={totalCost <= 0}>
-                Calcular
-              </Button>
+          {/* Cálculo del precio: margen sobre la venta o recargo sobre el costo total, con redondeo opcional. */}
+          <div class="flex flex-col gap-3 rounded-lg border border-border bg-panel-2 p-3 sm:col-span-2">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Tipo de ganancia" hint={PROFIT_MODE_HINT[form.profitMode]}>
+                <Select value={form.profitMode} onChange={set("profitMode")}>
+                  <option value="margin">{PROFIT_MODE_LABEL.margin}</option>
+                  <option value="markup">{PROFIT_MODE_LABEL.markup}</option>
+                </Select>
+              </Field>
+
+              <Field label={`${PROFIT_MODE_LABEL[form.profitMode]} (%)`}>
+                <div class="flex gap-2">
+                  <Input
+                    type="number"
+                    min="0"
+                    max={maxPct == null ? undefined : String(maxPct)}
+                    step="1"
+                    class="flex-1"
+                    value={form.profitPct}
+                    onInput={set("profitPct")}
+                    placeholder="Ej. 10"
+                  />
+                  <Button type="button" variant="secondary" onClick={applyProfit} disabled={totalCost <= 0}>
+                    Calcular
+                  </Button>
+                </div>
+              </Field>
             </div>
-          </Field>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  class="h-4 w-4 accent-accent"
+                  checked={rounding.active}
+                  onChange={(e) => updateRounding({ active: (e.target as HTMLInputElement).checked })}
+                />
+                <span class="text-sm font-medium text-fg">Redondear el precio</span>
+              </label>
+
+              {rounding.active ? (
+                <div class="w-48">
+                  <Select
+                    value={String(rounding.step)}
+                    onChange={(e) => updateRounding({ step: Number((e.target as HTMLSelectElement).value) })}
+                  >
+                    {ROUNDING_STEPS.map((step) => (
+                      <option key={step} value={String(step)}>
+                        Al múltiplo de {formatNumber(step)}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              ) : null}
+            </div>
+
+            <p class="text-xs text-muted">
+              {previewPrice != null
+                ? `${PROFIT_MODE_LABEL[form.profitMode]} del ${formatNumber(num(form.profitPct))} % sobre un costo total de ${formatCurrency(totalCost)} → ${formatCurrency(previewPrice)}${rounding.active ? ` (redondeado hacia arriba al múltiplo de ${formatNumber(rounding.step)})` : ""}. Presiona Calcular para llevarlo al precio de venta.`
+                : "Registra el costo y el porcentaje para calcular el precio de venta."}
+            </p>
+          </div>
 
           <Field
             label="Precio de venta (COP)"

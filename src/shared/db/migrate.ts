@@ -43,6 +43,7 @@ const STATEMENTS = [
     discount_active INTEGER NOT NULL DEFAULT 0,
     cost REAL NOT NULL DEFAULT 0,
     profit_percent REAL NOT NULL DEFAULT 0,
+    profit_mode TEXT NOT NULL DEFAULT 'margin',
     quantity REAL NOT NULL DEFAULT 0,
     min_stock REAL NOT NULL DEFAULT 0,
     unit TEXT NOT NULL DEFAULT 'unidad',
@@ -88,6 +89,7 @@ const STATEMENTS = [
     total_cost REAL NOT NULL DEFAULT 0,
     sale_price REAL NOT NULL DEFAULT 0,
     profit_percent REAL NOT NULL DEFAULT 0,
+    profit_mode TEXT NOT NULL DEFAULT 'margin',
     discount_active INTEGER NOT NULL DEFAULT 0,
     discount_type TEXT NOT NULL DEFAULT 'percent',
     discount_percent REAL NOT NULL DEFAULT 0,
@@ -165,12 +167,17 @@ const COLUMN_ADDITIONS: Record<string, Record<string, string>> = {
     discount_type: "TEXT NOT NULL DEFAULT 'percent'",
     discount_active: "INTEGER NOT NULL DEFAULT 0",
     profit_percent: "REAL NOT NULL DEFAULT 0",
+    // DEFAULT 'markup' (y no 'margin' como en el CREATE TABLE) a propósito: los productos
+    // que ya existen se calcularon con la fórmula vieja, costo × (1 + %), que es un recargo.
+    profit_mode: "TEXT NOT NULL DEFAULT 'markup'",
     unit: "TEXT NOT NULL DEFAULT 'unidad'",
     image: "TEXT",
     inventory: "TEXT NOT NULL DEFAULT 'general'",
   },
   remanufactures: {
     profit_percent: "REAL NOT NULL DEFAULT 0",
+    // Igual que en products: lo ya registrado venía de la fórmula de recargo.
+    profit_mode: "TEXT NOT NULL DEFAULT 'markup'",
     discount_active: "INTEGER NOT NULL DEFAULT 0",
     discount_type: "TEXT NOT NULL DEFAULT 'percent'",
     discount_percent: "REAL NOT NULL DEFAULT 0",

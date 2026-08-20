@@ -1,6 +1,7 @@
 import { sqliteTable, integer, text, real } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import type { DiscountType } from "@/shared/utils/discount";
+import type { ProfitMode } from "@/shared/utils/pricing";
 
 export const categories = sqliteTable("categories", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -58,6 +59,8 @@ export const products = sqliteTable("products", {
   discountActive: integer("discount_active", { mode: "boolean" }).notNull().default(false),
   cost: real("cost").notNull().default(0),
   profitPercent: real("profit_percent").notNull().default(0),
+  /** Cómo se leyó `profitPercent` al calcular el precio: margen sobre la venta o recargo sobre el costo. */
+  profitMode: text("profit_mode").$type<ProfitMode>().notNull().default("margin"),
   quantity: real("quantity").notNull().default(0),
   minStock: real("min_stock").notNull().default(0),
   unit: text("unit").notNull().default("unidad"),
@@ -123,6 +126,8 @@ export const remanufactures = sqliteTable("remanufactures", {
   totalCost: real("total_cost").notNull().default(0),
   salePrice: real("sale_price").notNull().default(0),
   profitPercent: real("profit_percent").notNull().default(0),
+  /** Ver `products.profitMode`. */
+  profitMode: text("profit_mode").$type<ProfitMode>().notNull().default("margin"),
   discountActive: integer("discount_active", { mode: "boolean" }).notNull().default(false),
   discountType: text("discount_type").$type<DiscountType>().notNull().default("percent"),
   discountPercent: real("discount_percent").notNull().default(0),

@@ -4,6 +4,33 @@
 
 ---
 
+## 2026-08-19 — v1.3.0 — Margen o recargo, y redondeo del precio
+
+### Dos formas de calcular la ganancia
+
+- El campo **Margen de ganancia (%)** calculaba `costo × (1 + %)`, que es un **recargo sobre el costo** (markup), no un margen. Ahora el formulario tiene un selector **Tipo de ganancia** con las dos lecturas:
+  - **Margen de ganancia** → `costo ÷ (1 − %)`: la utilidad es ese % **del precio de venta**.
+  - **Recargo sobre el costo** → `costo × (1 + %)`: la fórmula anterior, intacta.
+  - Con costo $326.500 y 30 %: margen **$466.429**, recargo **$424.450**.
+- El modo elegido se guarda **por producto y por remanufacturado** (nueva columna `profit_mode`), porque el porcentaje solo no dice con cuál se calculó. Al reabrir el registro se ve el mismo modo con que se hizo el precio.
+- **Bases ya instaladas:** la columna se agrega con valor `'markup'`, que es como se calcularon los precios existentes. Los productos y remanufacturados **nuevos** arrancan en `'margin'`.
+- El margen se limita a **0–99 %** (al 100 % el precio se iría a infinito); el recargo no tiene tope. Fuera de rango, *Calcular* avisa y no toca el precio.
+- Debajo de los campos hay una **vista previa** del precio que saldría, antes de presionar *Calcular*.
+
+### Redondeo opcional
+
+- Casilla **Redondear el precio** con múltiplo elegible: **50, 100, 500 o 1.000**. Ej. 466.428,57 → **$466.450** al múltiplo de 50.
+- Redondea siempre **hacia arriba**, para que el redondeo no deje el precio por debajo de la ganancia pedida.
+- La preferencia (activo y múltiplo) se recuerda en el equipo; no es un dato del producto, así que no se guarda en la base.
+
+### Otros
+
+- Nuevo `src/shared/utils/pricing.ts`: `priceFromProfit`, `roundUpTo`, `marginPercentFor`, `markupPercentFor`. Producto y remanufacturado usan el mismo cálculo.
+- En el **detalle del producto**, el porcentaje junto a "Utilidad por unidad" ahora se lee según el modo del producto y lo dice: "(30 % de margen)" o "(30 % sobre el costo)". Antes siempre calculaba sobre el costo.
+- Los precios ya guardados **no cambian**: se guarda el precio, no la fórmula. El cálculo nuevo aplica cuando se vuelve a presionar *Calcular*.
+
+---
+
 ## 2026-08-08 — Ventas unificadas, catálogo en entrada y ajuste, selects con buscador
 
 ### Selects con buscador

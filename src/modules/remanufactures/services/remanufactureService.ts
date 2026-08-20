@@ -7,6 +7,7 @@ import {
   type RemanufactureStatus,
 } from "@/shared/db/schema";
 import type { DiscountType } from "@/shared/utils/discount";
+import type { ProfitMode } from "@/shared/utils/pricing";
 import type { RemanufactureView, RemanufactureStats } from "../types";
 
 export interface MaterialInput {
@@ -23,6 +24,7 @@ export interface RemanufactureInput {
   laborCost: number;
   salePrice: number;
   profitPercent: number;
+  profitMode: ProfitMode;
   discountActive: boolean;
   discountType: DiscountType;
   discountPercent: number;
@@ -96,6 +98,7 @@ export async function createRemanufacture(input: RemanufactureInput): Promise<vo
       totalCost,
       salePrice: input.salePrice,
       profitPercent: input.profitPercent,
+      profitMode: input.profitMode,
       discountActive: input.discountActive,
       discountType: input.discountType,
       discountPercent: input.discountPercent,
@@ -122,6 +125,7 @@ export async function updateRemanufacture(id: number, input: RemanufactureInput)
       totalCost,
       salePrice: input.salePrice,
       profitPercent: input.profitPercent,
+      profitMode: input.profitMode,
       discountActive: input.discountActive,
       discountType: input.discountType,
       discountPercent: input.discountPercent,
