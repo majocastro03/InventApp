@@ -13,7 +13,7 @@ import { FilterBar, SearchInput } from "@/shared/components/Filters";
 import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
-import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
+import { PageSizeBar, Pagination, usePagination } from "@/shared/components/ui/Pagination";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
@@ -35,9 +35,6 @@ import { PrintLabelModal } from "../components/PrintLabelModal";
 
 /** Valor especial del filtro de estante para los productos sin ubicación asignada. */
 const NO_SHELF = "__sin_estante__";
-
-/** Filas por página de la tabla. */
-const PAGE_SIZE = 10;
 
 interface ScreenConfig {
   title: string;
@@ -155,7 +152,7 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
     });
   }, [data, search, categoryFilter, brandFilter, supplierFilter, shelfFilter, statusFilter, letterFilter, minPrice, maxPrice]);
 
-  const { page, setPage, pageCount, slice } = usePagination(filtered, PAGE_SIZE);
+  const { page, setPage, pageCount, slice, pageSize, setPageSize } = usePagination(filtered);
 
   const filtersActive =
     !!search ||
@@ -312,6 +309,12 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
           </FilterBar>
 
           <Card>
+            <PageSizeBar
+              pageSize={pageSize}
+              onPageSize={setPageSize}
+              total={filtered.length}
+              label="productos"
+            />
             {filtered.length === 0 ? (
               <EmptyState
                 icon={cfg.icon}
@@ -337,7 +340,7 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                       <th class="px-6 py-3 text-center font-medium">Stock</th>
                       <th class="px-6 py-3 text-right font-medium">Precio</th>
                       <th class="px-6 py-3 text-center font-medium">Estado</th>
-                      <th class="px-6 py-3 text-right font-medium">Acciones</th>
+                      <th class="w-px whitespace-nowrap px-6 py-3 text-right font-medium">Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -354,8 +357,10 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                                   class="h-10 w-10 shrink-0 rounded-md border border-border-soft object-cover"
                                 />
                               ) : null}
-                              <div>
-                                <div class="font-medium text-fg">{p.name}</div>
+                              <div class="min-w-0">
+                                <div class="max-w-[16rem] truncate font-medium text-fg" title={p.name}>
+                                  {p.name}
+                                </div>
                                 <div class="text-xs text-faint">{p.internalCode ?? "—"}</div>
                               </div>
                             </div>
@@ -369,8 +374,16 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                               <span class="text-faint">—</span>
                             )}
                           </td>
-                          <td class="px-6 py-3.5 text-muted">{p.categoryName ?? "—"}</td>
-                          <td class="px-6 py-3.5 text-muted">{p.brandName ?? "—"}</td>
+                          <td class="px-6 py-3.5 text-muted">
+                            <div class="max-w-[10rem] truncate" title={p.categoryName ?? undefined}>
+                              {p.categoryName ?? "—"}
+                            </div>
+                          </td>
+                          <td class="px-6 py-3.5 text-muted">
+                            <div class="max-w-[10rem] truncate" title={p.brandName ?? undefined}>
+                              {p.brandName ?? "—"}
+                            </div>
+                          </td>
                           <td class="px-6 py-3.5 text-center">
                             {p.shelfLocation ? (
                               <Badge tone="neutral">{p.shelfLocation}</Badge>
@@ -398,7 +411,7 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                           <td class="px-6 py-3.5 text-center">
                             <Badge tone={stockStatusTone[p.status]}>{stockStatusLabel[p.status]}</Badge>
                           </td>
-                          <td class="px-6 py-3.5">
+                          <td class="w-px whitespace-nowrap px-6 py-3.5">
                             <div class="flex items-center justify-end gap-1">
                               <IconAction label="Ver detalle" onClick={() => setViewing(p)}>
                                 <Eye size={16} />
@@ -421,13 +434,13 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
                 </table>
               </div>
             )}
-            {filtered.length > 0 ? (
+            {filtered.length > 0 && pageSize !== "all" ? (
               <div class="border-t border-border px-6 py-3">
                 <Pagination
                   page={page}
                   pageCount={pageCount}
                   total={filtered.length}
-                  pageSize={PAGE_SIZE}
+                  pageSize={pageSize}
                   onPage={setPage}
                   label="productos"
                 />
@@ -467,7 +480,7 @@ export function ProductsScreen({ inventory }: ProductsScreenProps) {
       <ConfirmDialog
         open={toDelete != null}
         title="Eliminar producto"
-        message={`¿Seguro que deseas eliminar "${toDelete?.name}"? Esta acción también borra su historial de movimientos.`}
+        message={`¿Seguro que deseas eliminar "${[toDelete?.name, toDelete?.description?.trim()].filter(Boolean).join(" · ")}"? Esta acción también borra su historial de movimientos.`}
         confirmLabel="Eliminar"
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}

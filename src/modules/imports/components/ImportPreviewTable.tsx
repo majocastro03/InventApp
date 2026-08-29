@@ -1,6 +1,6 @@
 import { useMemo, useState } from "preact/hooks";
 import { Badge, type BadgeTone } from "@/shared/components/ui/Badge";
-import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
+import { PageSizeBar, Pagination, usePagination } from "@/shared/components/ui/Pagination";
 import { cn } from "@/shared/utils/cn";
 import type { AnalyzedRow, RowStatus } from "../types";
 
@@ -40,7 +40,7 @@ interface ImportPreviewTableProps {
  * Vista previa de una importación: permite filtrar por estado y recorrer TODAS
  * las filas del archivo (antes solo se veían las primeras N).
  */
-export function ImportPreviewTable({ rows, previewColumns, pageSize = 15 }: ImportPreviewTableProps) {
+export function ImportPreviewTable({ rows, previewColumns, pageSize: initialPageSize = 15 }: ImportPreviewTableProps) {
   const [filter, setFilter] = useState<Filter>("all");
 
   const counts = useMemo(() => {
@@ -61,7 +61,8 @@ export function ImportPreviewTable({ rows, previewColumns, pageSize = 15 }: Impo
     return rows.filter((r) => r.status === filter);
   }, [rows, filter]);
 
-  const { page, setPage, pageCount, slice } = usePagination(filtered, pageSize);
+  // La vista previa arranca paginada: un archivo importado puede traer miles de filas.
+  const { page, setPage, pageCount, slice, pageSize, setPageSize } = usePagination(filtered, initialPageSize);
 
   const chips: { value: Filter; label: string; count: number }[] = [
     { value: "all", label: "Todas", count: rows.length },
@@ -107,6 +108,13 @@ export function ImportPreviewTable({ rows, previewColumns, pageSize = 15 }: Impo
         </p>
       ) : (
         <>
+          <PageSizeBar
+            pageSize={pageSize}
+            onPageSize={setPageSize}
+            total={filtered.length}
+            label="filas"
+            dense
+          />
           <div class="overflow-x-auto rounded-lg border border-border-soft">
             <table class="w-full text-sm">
               <thead>

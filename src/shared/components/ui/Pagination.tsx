@@ -2,27 +2,102 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { ChevronLeft, ChevronRight } from "lucide-preact";
 import { cn } from "@/shared/utils/cn";
 
+/** Cuántos registros se muestran a la vez: un número fijo, o todos sin paginar. */
+export type PageSize = number | "all";
+
+/** Opciones del selector "mostrar" que va sobre la tabla. */
+export const PAGE_SIZE_OPTIONS: number[] = [10, 25, 50, 100];
+
 /**
  * Paginación en cliente de una lista ya filtrada.
+ *
+ * Por defecto se muestran **todos** los registros (`"all"`), como lo pidió el cliente;
+ * el selector de arriba de la tabla deja activar la paginación cuando la lista es muy larga.
  *
  * `items` debe venir memoizado (`useMemo`): cuando cambia de identidad se vuelve
  * a la primera página, que es justo lo que se espera al aplicar otro filtro.
  */
-export function usePagination<T>(items: T[], pageSize: number) {
+export function usePagination<T>(items: T[], initialPageSize: PageSize = "all") {
+  const [pageSize, setPageSize] = useState<PageSize>(initialPageSize);
   const [page, setPage] = useState(1);
 
-  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+  const pageCount = pageSize === "all" ? 1 : Math.max(1, Math.ceil(items.length / pageSize));
   // Si la lista se acortó, no dejamos la vista en una página que ya no existe.
   const current = Math.min(page, pageCount);
 
   useEffect(() => setPage(1), [items]);
+  // Cambiar el tamaño de página reinicia la vista: si no, se quedaría en una página lejana.
+  useEffect(() => setPage(1), [pageSize]);
 
   const slice = useMemo(
-    () => items.slice((current - 1) * pageSize, current * pageSize),
+    () => (pageSize === "all" ? items : items.slice((current - 1) * pageSize, current * pageSize)),
     [items, current, pageSize],
   );
 
-  return { page: current, setPage, pageCount, slice, total: items.length, pageSize };
+  return { page: current, setPage, pageCount, slice, total: items.length, pageSize, setPageSize };
+}
+
+interface PageSizeBarProps {
+  /** Tamaño actual, de `usePagination`. */
+  pageSize: PageSize;
+  onPageSize: (size: PageSize) => void;
+  /** Total de elementos de la lista ya filtrada. */
+  total: number;
+  /** Nombre de lo que se lista ("42 productos"). */
+  label?: string;
+  /** Paddings chicos, para paneles angostos como el catálogo de un modal. */
+  dense?: boolean;
+  class?: string;
+}
+
+const sizeSelect =
+  "h-7 cursor-pointer rounded-md border border-border bg-panel-2 px-1.5 text-xs text-muted " +
+  "transition-colors hover:bg-hover hover:text-fg focus:border-accent focus:outline-none";
+
+/**
+ * Barra superior de una tabla: cuántos registros hay y el selector para mostrarlos
+ * todos (por defecto) o paginarlos. Los controles de página van abajo, en `Pagination`.
+ */
+export function PageSizeBar({
+  pageSize,
+  onPageSize,
+  total,
+  label = "registros",
+  dense,
+  class: className,
+}: PageSizeBarProps) {
+  if (total === 0) return null;
+
+  return (
+    <div
+      class={cn(
+        "flex flex-wrap items-center justify-between gap-2 border-b border-border text-xs text-faint",
+        dense ? "px-3 py-2" : "px-6 py-2.5",
+        className,
+      )}
+    >
+      <span class="tabular-nums">
+        {total} {label}
+      </span>
+      <select
+        aria-label="Registros por página"
+        title="Registros por página"
+        value={pageSize === "all" ? "all" : String(pageSize)}
+        onChange={(e) => {
+          const v = (e.target as HTMLSelectElement).value;
+          onPageSize(v === "all" ? "all" : Number(v));
+        }}
+        class={sizeSelect}
+      >
+        <option value="all">Mostrar todos</option>
+        {PAGE_SIZE_OPTIONS.map((n) => (
+          <option key={n} value={String(n)}>
+            {n} por página
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 }
 
 /** Números de página a mostrar, con “…” cuando hay muchas. */
@@ -44,7 +119,7 @@ interface PaginationProps {
   pageCount: number;
   /** Total de elementos de la lista paginada. */
   total: number;
-  pageSize: number;
+  pageSize: PageSize;
   onPage: (page: number) => void;
   /** Nombre de lo que se lista, para el resumen ("… de 42 productos"). */
   label?: string;
@@ -68,7 +143,8 @@ export function Pagination({
   compact,
   class: className,
 }: PaginationProps) {
-  if (total === 0) return null;
+  // Sin paginar (o sin datos) no hay nada que mostrar: el total va en la barra de arriba.
+  if (total === 0 || pageSize === "all") return null;
 
   const from = (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);

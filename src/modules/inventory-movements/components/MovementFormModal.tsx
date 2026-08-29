@@ -239,6 +239,11 @@ export function MovementFormModal({
                             <span class="text-faint"> · </span>
                             <span class="text-muted">{p.name}</span>
                           </div>
+                          {p.description ? (
+                            <div class="truncate text-[11px] text-muted" title={p.description}>
+                              {p.description}
+                            </div>
+                          ) : null}
                           <div class="truncate text-[11px] text-faint">
                             Stock actual: {formatNumber(p.quantity)} {u}
                           </div>

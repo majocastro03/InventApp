@@ -11,6 +11,8 @@ export type SelectOptionId = string | number;
 export interface SelectOption {
   id: SelectOptionId;
   label: string;
+  /** Texto secundario (p. ej. la descripción del producto): se muestra atenuado y también se busca. */
+  sublabel?: string | null;
   /** Si es true, se muestra en la lista pero no se puede elegir. */
   disabled?: boolean;
 }
@@ -83,7 +85,7 @@ export function SearchableSelect({
 
   const filtered = useMemo(() => {
     const terms = searchTerms(query);
-    return terms.length ? options.filter((o) => matchesTerms(terms, o.label)) : options;
+    return terms.length ? options.filter((o) => matchesTerms(terms, o.label, o.sublabel)) : options;
   }, [options, query]);
 
   const pick = (id: SelectOptionId | null) => {
@@ -112,6 +114,7 @@ export function SearchableSelect({
       >
         <span class={cn("flex-1 truncate", selected ? "text-fg" : "text-faint")}>
           {selected ? selected.label : clearLabel ?? placeholder}
+          {selected?.sublabel ? <span class="text-faint"> · {selected.sublabel}</span> : null}
         </span>
         <ChevronDown size={16} class={cn("shrink-0 text-faint transition-transform", open && "rotate-180")} />
       </div>
@@ -163,7 +166,12 @@ export function SearchableSelect({
                         : "text-fg hover:bg-hover",
                   )}
                 >
-                  <span class="truncate">{o.label}</span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate">{o.label}</span>
+                    {o.sublabel ? (
+                      <span class="block truncate text-[11px] font-normal text-faint">{o.sublabel}</span>
+                    ) : null}
+                  </span>
                   {isSel && !o.disabled ? <Check size={14} class="shrink-0" /> : null}
                 </button>
               );

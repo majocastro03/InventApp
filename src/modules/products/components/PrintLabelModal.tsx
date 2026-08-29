@@ -36,6 +36,9 @@ export function PrintLabelModal({ open, onClose, product }: PrintLabelModalProps
     >
       <div class="print-area flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-white px-6 py-5 text-center text-black">
         <div class="text-sm font-semibold leading-tight">{product.name}</div>
+        {product.description ? (
+          <div class="text-xs leading-tight text-neutral-700">{product.description}</div>
+        ) : null}
         {product.brandName ? <div class="text-xs text-neutral-600">{product.brandName}</div> : null}
         <Barcode value={code} height={60} />
         <div class="font-mono text-base font-bold tracking-widest">{code}</div>

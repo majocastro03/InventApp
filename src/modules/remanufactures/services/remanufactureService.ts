@@ -47,7 +47,7 @@ export async function listRemanufactures(): Promise<RemanufactureView[]> {
     db.select().from(remanufactureMaterials),
     db.select().from(products),
   ]);
-  const prodMap = new Map(prods.map((p) => [p.id, p.name]));
+  const prodMap = new Map(prods.map((p) => [p.id, p]));
   const matsByReman = new Map<number, typeof mats>();
   for (const m of mats) {
     const list = matsByReman.get(m.remanufactureId) ?? [];
@@ -57,7 +57,9 @@ export async function listRemanufactures(): Promise<RemanufactureView[]> {
 
   return rows.map((r) => ({
     ...r,
-    baseProductName: r.baseProductId != null ? prodMap.get(r.baseProductId) ?? null : null,
+    baseProductName: r.baseProductId != null ? prodMap.get(r.baseProductId)?.name ?? null : null,
+    baseProductDescription:
+      r.baseProductId != null ? prodMap.get(r.baseProductId)?.description?.trim() || null : null,
     materials: matsByReman.get(r.id) ?? [],
   }));
 }

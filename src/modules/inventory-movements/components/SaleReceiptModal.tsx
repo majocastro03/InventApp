@@ -154,6 +154,9 @@ export function SaleReceiptModal({
                 <td class="py-1 tabular-nums">{formatNumber(l.sale.quantity)}</td>
                 <td class="py-1 pr-2">
                   <div class="font-medium leading-tight">{l.name}</div>
+                  {l.description ? (
+                    <div class="text-[11px] leading-tight text-neutral-700">{l.description}</div>
+                  ) : null}
                   <div class="text-[11px] text-neutral-600">
                     {formatNumber(l.sale.quantity)} {l.unit} × {formatCurrency(l.sale.unitPrice)}
                   </div>

@@ -13,7 +13,7 @@ import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { Badge } from "@/shared/components/ui/Badge";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
-import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
+import { PageSizeBar, Pagination, usePagination } from "@/shared/components/ui/Pagination";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
@@ -59,9 +59,6 @@ const emptyForm = (): SupplierForm => ({
 });
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** Filas por página de la tabla. */
-const PAGE_SIZE = 10;
 
 const PERSON_LABEL: Record<SupplierPersonType, string> = { natural: "Natural", juridica: "Jurídica" };
 
@@ -142,7 +139,7 @@ export function SuppliersPage() {
     });
   }, [data, search, letter, personFilter, docFilter, usageFilter, categoryFilter]);
 
-  const { page, setPage, pageCount, slice } = usePagination(filtered, PAGE_SIZE);
+  const { page, setPage, pageCount, slice, pageSize, setPageSize } = usePagination(filtered);
 
   const filtersActive = !!search || !!letter || !!personFilter || !!docFilter || !!usageFilter || !!categoryFilter;
   const clearFilters = () => {
@@ -301,6 +298,12 @@ export function SuppliersPage() {
           </FilterBar>
 
           <Card>
+            <PageSizeBar
+              pageSize={pageSize}
+              onPageSize={setPageSize}
+              total={filtered.length}
+              label="proveedores"
+            />
             {filtered.length === 0 ? (
               <EmptyState
                 icon={Truck}
@@ -377,13 +380,13 @@ export function SuppliersPage() {
               </table>
               </div>
             )}
-            {filtered.length > 0 ? (
+            {filtered.length > 0 && pageSize !== "all" ? (
               <div class="border-t border-border px-6 py-3">
                 <Pagination
                   page={page}
                   pageCount={pageCount}
                   total={filtered.length}
-                  pageSize={PAGE_SIZE}
+                  pageSize={pageSize}
                   onPage={setPage}
                   label="proveedores"
                 />

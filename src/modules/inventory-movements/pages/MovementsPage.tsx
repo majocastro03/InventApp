@@ -17,7 +17,7 @@ import { FilterBar, SearchInput } from "@/shared/components/Filters";
 import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
-import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
+import { PageSizeBar, Pagination, usePagination } from "@/shared/components/ui/Pagination";
 import { useAsync } from "@/shared/hooks/useAsync";
 import { cn } from "@/shared/utils/cn";
 import { formatCurrency, formatDateTime, localDay } from "@/shared/utils/format";
@@ -52,9 +52,6 @@ interface ReceiptData {
   code: string | null;
   saleCode: string;
 }
-
-/** Filas por página de la tabla. */
-const PAGE_SIZE = 10;
 
 export function MovementsPage() {
   const [stockModal, setStockModal] = useState<StockModal | null>(null);
@@ -121,7 +118,11 @@ export function MovementsPage() {
       if (dateTo && day > dateTo) return false;
       if (term) {
         const matchesTerm =
-          lines.some((m) => m.productName.toLowerCase().includes(term)) ||
+          lines.some(
+            (m) =>
+              m.productName.toLowerCase().includes(term) ||
+              (m.productDescription ?? "").toLowerCase().includes(term),
+          ) ||
           (note ?? "").toLowerCase().includes(term) ||
           (row.kind === "sale" && saleCode(row.sale.id).toLowerCase().includes(term));
         if (!matchesTerm) return false;
@@ -130,7 +131,7 @@ export function MovementsPage() {
     });
   }, [rows, search, letter, typeFilter, dateFrom, dateTo]);
 
-  const { page, setPage, pageCount, slice } = usePagination(filtered, PAGE_SIZE);
+  const { page, setPage, pageCount, slice, pageSize, setPageSize } = usePagination(filtered);
 
   const filtersActive = !!search || !!letter || !!typeFilter || !!dateFrom || !!dateTo;
   const clearFilters = () => {
@@ -195,7 +196,7 @@ export function MovementsPage() {
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Field label="Buscar" class="sm:col-span-2">
                 <SearchInput
-                  placeholder="Buscar por producto, nota o número de venta..."
+                  placeholder="Buscar por producto, descripción, nota o número de venta..."
                   value={search}
                   onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
                 />
@@ -221,6 +222,12 @@ export function MovementsPage() {
           </FilterBar>
 
           <Card>
+            <PageSizeBar
+              pageSize={pageSize}
+              onPageSize={setPageSize}
+              total={filtered.length}
+              label="movimientos"
+            />
             {filtered.length === 0 ? (
               <EmptyState
                 icon={ArrowLeftRight}
@@ -250,7 +257,16 @@ export function MovementsPage() {
                       return (
                         <tr key={row.key} class="border-b border-border-soft last:border-0 hover:bg-hover">
                           <td class="px-6 py-3.5 whitespace-nowrap text-muted">{formatDateTime(m.createdAt)}</td>
-                          <td class="px-6 py-3.5 font-medium text-fg">{m.productName}</td>
+                          <td class="px-6 py-3.5">
+                            <div class="max-w-[22rem] truncate font-medium text-fg" title={m.productName}>
+                              {m.productName}
+                            </div>
+                            {m.productDescription ? (
+                              <div class="max-w-[22rem] text-[11px] leading-tight text-faint">
+                                {m.productDescription}
+                              </div>
+                            ) : null}
+                          </td>
                           <td class="px-6 py-3.5 text-center">
                             <MovementBadge type={m.type} />
                           </td>
@@ -293,10 +309,15 @@ export function MovementsPage() {
                             ) : (
                               <span class="w-[15px] shrink-0" />
                             )}
-                            <span class="font-medium text-fg">
+                            <span class="max-w-[22rem] truncate font-medium text-fg">
                               {multi ? `Venta de ${lines.length} productos` : lines[0].productName}
                             </span>
                           </div>
+                          {!multi && lines[0].productDescription ? (
+                            <div class="max-w-[22rem] pl-[22px] text-[11px] leading-tight text-faint">
+                              {lines[0].productDescription}
+                            </div>
+                          ) : null}
                           <div class="pl-[22px] text-[11px] tabular-nums text-faint">{saleCode(sale.id)}</div>
                         </td>
                         <td class="px-6 py-3.5 text-center">
@@ -334,7 +355,14 @@ export function MovementsPage() {
                               class="border-b border-border-soft bg-subtle/40 last:border-0"
                             >
                               <td class="px-6 py-2.5" />
-                              <td class="px-6 py-2.5 pl-12 text-[13px] text-muted">{l.productName}</td>
+                              <td class="px-6 py-2.5 pl-12 text-[13px] text-muted">
+                                <div>{l.productName}</div>
+                                {l.productDescription ? (
+                                  <div class="max-w-[22rem] text-[11px] leading-tight text-faint">
+                                    {l.productDescription}
+                                  </div>
+                                ) : null}
+                              </td>
                               <td class="px-6 py-2.5" />
                               <td class={cn("px-6 py-2.5 text-center tabular-nums", qtyTone(l.quantity))}>
                                 {signedQty(l.quantity)}
@@ -361,13 +389,13 @@ export function MovementsPage() {
                 </tbody>
               </table>
             )}
-            {filtered.length > 0 ? (
+            {filtered.length > 0 && pageSize !== "all" ? (
               <div class="border-t border-border px-6 py-3">
                 <Pagination
                   page={page}
                   pageCount={pageCount}
                   total={filtered.length}
-                  pageSize={PAGE_SIZE}
+                  pageSize={pageSize}
                   onPage={setPage}
                   label="movimientos"
                 />

@@ -3,6 +3,8 @@ import type { DiscountType } from "@/shared/utils/discount";
 
 export interface MovementView extends InventoryMovement {
   productName: string;
+  /** Descripción del producto, para identificar bien la pieza en el historial y el recibo. */
+  productDescription: string | null;
 }
 
 /** Cómo se aplica el descuento en una línea de venta. */
@@ -58,6 +60,8 @@ export interface SaleResult {
 /** Una línea impresa en el recibo de venta. */
 export interface ReceiptItem {
   name: string;
+  /** Descripción del producto; se imprime bajo el nombre cuando existe. */
+  description: string | null;
   /** Símbolo corto de la unidad (u, m, kg…). */
   unit: string;
   sale: SaleInfo;

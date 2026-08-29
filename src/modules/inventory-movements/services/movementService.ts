@@ -19,10 +19,16 @@ import type {
 export async function listMovements(): Promise<MovementView[]> {
   const [rows, prods] = await Promise.all([
     db.select().from(inventoryMovements).orderBy(desc(inventoryMovements.id)),
-    db.select({ id: products.id, name: products.name }).from(products),
+    db
+      .select({ id: products.id, name: products.name, description: products.description })
+      .from(products),
   ]);
-  const nameMap = new Map(prods.map((p) => [p.id, p.name]));
-  return rows.map((r) => ({ ...r, productName: nameMap.get(r.productId) ?? "—" }));
+  const infoMap = new Map(prods.map((p) => [p.id, p]));
+  return rows.map((r) => ({
+    ...r,
+    productName: infoMap.get(r.productId)?.name ?? "—",
+    productDescription: infoMap.get(r.productId)?.description?.trim() || null,
+  }));
 }
 
 /** Cabeceras de venta, de la más reciente a la más antigua. */
@@ -37,6 +43,7 @@ export function listSales(): Promise<Sale[]> {
 export function receiptItemsFor(lines: MovementView[], unitOf: Map<number, string>): ReceiptItem[] {
   return lines.map((l) => ({
     name: l.productName,
+    description: l.productDescription,
     unit: unitOf.get(l.productId) ?? "u",
     sale: {
       unitPrice: l.unitPrice,

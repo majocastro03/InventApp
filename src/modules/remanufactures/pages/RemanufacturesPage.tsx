@@ -11,7 +11,7 @@ import { FilterBar, SearchInput } from "@/shared/components/Filters";
 import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
-import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
+import { PageSizeBar, Pagination, usePagination } from "@/shared/components/ui/Pagination";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
@@ -20,9 +20,6 @@ import { listProducts } from "@/modules/products/services/productService";
 import { listRemanufactures, computeStats, deleteRemanufacture } from "../services/remanufactureService";
 import type { RemanufactureView } from "../types";
 import { RemanufactureFormModal } from "../components/RemanufactureFormModal";
-
-/** Filas por página de la tabla. */
-const PAGE_SIZE = 10;
 
 export function RemanufacturesPage() {
   const toast = useToast();
@@ -68,14 +65,15 @@ export function RemanufacturesPage() {
         return (
           r.name.toLowerCase().includes(term) ||
           (r.employeeName ?? "").toLowerCase().includes(term) ||
-          (r.baseProductName ?? "").toLowerCase().includes(term)
+          (r.baseProductName ?? "").toLowerCase().includes(term) ||
+          (r.baseProductDescription ?? "").toLowerCase().includes(term)
         );
       }
       return true;
     });
   }, [data, search, letter, statusFilter, employeeFilter, dateFrom, dateTo]);
 
-  const { page, setPage, pageCount, slice } = usePagination(filtered, PAGE_SIZE);
+  const { page, setPage, pageCount, slice, pageSize, setPageSize } = usePagination(filtered);
 
   const filtersActive = !!search || !!letter || !!statusFilter || !!employeeFilter || !!dateFrom || !!dateTo;
   const clearFilters = () => {
@@ -184,6 +182,12 @@ export function RemanufacturesPage() {
           </FilterBar>
 
           <Card>
+            <PageSizeBar
+              pageSize={pageSize}
+              onPageSize={setPageSize}
+              total={filtered.length}
+              label="remanufacturas"
+            />
             {filtered.length === 0 ? (
               <EmptyState
                 icon={Wrench}
@@ -225,7 +229,11 @@ export function RemanufacturesPage() {
                             ) : null}
                             <div>
                               <div class="font-medium text-fg">{r.name}</div>
-                              <div class="text-xs text-faint">{r.baseProductName ? `Base: ${r.baseProductName}` : "—"}</div>
+                              <div class="max-w-[20rem] text-xs text-faint">
+                                {r.baseProductName
+                                  ? `Base: ${r.baseProductName}${r.baseProductDescription ? ` · ${r.baseProductDescription}` : ""}`
+                                  : "—"}
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -257,13 +265,13 @@ export function RemanufacturesPage() {
                 </table>
               </div>
             )}
-            {filtered.length > 0 ? (
+            {filtered.length > 0 && pageSize !== "all" ? (
               <div class="border-t border-border px-6 py-3">
                 <Pagination
                   page={page}
                   pageCount={pageCount}
                   total={filtered.length}
-                  pageSize={PAGE_SIZE}
+                  pageSize={pageSize}
                   onPage={setPage}
                   label="remanufacturas"
                 />

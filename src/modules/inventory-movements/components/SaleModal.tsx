@@ -168,7 +168,16 @@ export function SaleModal({ open, onClose, products, onSaved }: SaleModalProps) 
 
       const items: ReceiptItem[] = result.lines.flatMap((r) => {
         const p = products.find((x) => x.id === r.productId);
-        return p ? [{ name: p.name, unit: unitShort[toUnit(p.unit)], sale: r.sale }] : [];
+        return p
+          ? [
+              {
+                name: p.name,
+                description: p.description?.trim() || null,
+                unit: unitShort[toUnit(p.unit)],
+                sale: r.sale,
+              },
+            ]
+          : [];
       });
 
       toast.success(result.lines.length === 1 ? "Venta registrada" : `Venta registrada (${result.lines.length} productos)`);
@@ -261,6 +270,11 @@ export function SaleModal({ open, onClose, products, onSaved }: SaleModalProps) 
                               <span class="text-faint"> · </span>
                               <span class="text-muted">{p.name}</span>
                             </div>
+                            {p.description ? (
+                              <div class="truncate text-[11px] text-muted" title={p.description}>
+                                {p.description}
+                              </div>
+                            ) : null}
                             <div class="truncate text-[11px] text-faint">
                               Stock: {formatNumber(p.quantity)} {u}
                             </div>

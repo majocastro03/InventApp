@@ -10,7 +10,7 @@ import { AlphabetFilter, initialOf } from "@/shared/components/AlphabetFilter";
 import { Badge } from "@/shared/components/ui/Badge";
 import { LoadingPanel } from "@/shared/components/ui/Spinner";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
-import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
+import { PageSizeBar, Pagination, usePagination } from "@/shared/components/ui/Pagination";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useAsync } from "@/shared/hooks/useAsync";
@@ -19,9 +19,6 @@ import { listProducts } from "@/modules/products/services/productService";
 import { ImportButton } from "@/modules/imports/components/ImportButton";
 import { categoriesImporter } from "@/modules/imports/importers";
 import { listCategories, createCategory, updateCategory, deleteCategory } from "../services/categoryService";
-
-/** Filas por página de la tabla. */
-const PAGE_SIZE = 10;
 
 export function CategoriesPage() {
   const toast = useToast();
@@ -63,7 +60,7 @@ export function CategoriesPage() {
     });
   }, [data, search, letter, usageFilter]);
 
-  const { page, setPage, pageCount, slice } = usePagination(filtered, PAGE_SIZE);
+  const { page, setPage, pageCount, slice, pageSize, setPageSize } = usePagination(filtered);
 
   const filtersActive = !!search || !!letter || !!usageFilter;
   const clearFilters = () => {
@@ -168,6 +165,12 @@ export function CategoriesPage() {
           </FilterBar>
 
           <Card>
+            <PageSizeBar
+              pageSize={pageSize}
+              onPageSize={setPageSize}
+              total={filtered.length}
+              label="categorías"
+            />
             {filtered.length === 0 ? (
               <EmptyState
                 icon={Tags}
@@ -207,13 +210,13 @@ export function CategoriesPage() {
                 </tbody>
               </table>
             )}
-            {filtered.length > 0 ? (
+            {filtered.length > 0 && pageSize !== "all" ? (
               <div class="border-t border-border px-6 py-3">
                 <Pagination
                   page={page}
                   pageCount={pageCount}
                   total={filtered.length}
-                  pageSize={PAGE_SIZE}
+                  pageSize={pageSize}
                   onPage={setPage}
                   label="categorías"
                 />

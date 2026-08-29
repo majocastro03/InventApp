@@ -4,6 +4,39 @@
 
 ---
 
+## 2026-08-28 — v1.4.0 — Descripción del producto en todas partes y listados sin paginar
+
+### La descripción acompaña siempre al nombre
+
+El cliente distingue piezas casi iguales por la descripción, no por el nombre. Ahora aparece junto al nombre en todos los lugares donde se muestra un producto:
+
+- **Recibo de venta / factura**: bajo el nombre de cada línea, tanto en la venta recién registrada como al reimprimir una anterior.
+- **Movimientos**: en las tres variantes de fila (entrada/ajuste, venta de un solo producto, y cada línea al desplegar una venta de varios). El buscador de la página también busca por descripción.
+- **Exportar movimientos a Excel**: nueva columna *Descripción*, después de *Producto*.
+- **Modales de venta, entrada y ajuste**: en cada producto agregado al resumen (el catálogo de la izquierda ya la mostraba).
+- **Dashboard**: en la lista de últimos movimientos.
+- **Etiqueta imprimible** del producto (la del código de barras).
+- **Remanufacturados**: en el selector de producto base y en el de materiales, en la línea "Base: …" del listado, y al elegir una pieza se precarga la descripción del material como `Nombre · descripción`. El buscador de la página también busca por la descripción del producto base.
+- **Vista previa al importar productos** desde Excel: nueva columna.
+- Confirmación de eliminar producto.
+
+Detalle técnico: la descripción se lee del producto en el momento de mostrarla (igual que ya se hacía con el nombre), así que **las ventas ya registradas también la muestran al reimprimir**; no hizo falta tocar el esquema. `MovementView` gana `productDescription` y `ReceiptItem` gana `description`.
+
+`SearchableSelect` acepta ahora un **`sublabel`** opcional por opción: se muestra atenuado bajo la etiqueta en la lista, junto al nombre en el campo cerrado, y **entra en la búsqueda** del selector.
+
+### Los listados muestran todos los registros por defecto
+
+- Todas las tablas arrancan **sin paginar** (lo pidió el cliente). Sobre cada tabla hay una barra con el total y un selector: **Mostrar todos** (por defecto), 10, 25, 50 o 100 por página.
+- Los controles de página siguen abajo, igual que antes, pero **solo aparecen cuando la paginación está activada**.
+- `usePagination` guarda ahora el tamaño de página (`PageSize = number | "all"`) y devuelve `pageSize`/`setPageSize`; nuevo componente `PageSizeBar` para la barra superior.
+- Aplica a Inventario, Electrónica, Movimientos, Remanufacturados, Proveedores, Categorías, Marcas y al catálogo de los modales de venta/entrada/ajuste. La **vista previa de importación** es la excepción: arranca paginada porque un archivo puede traer miles de filas, pero tiene el mismo selector.
+
+### Corrección
+
+- En Inventario, al mostrar la lista completa la columna **Acciones** (ver, editar, imprimir, eliminar) quedaba fuera de la vista: el producto con el nombre, categoría o marca más largo ensanchaba la tabla más allá del contenedor y aparecía scroll horizontal. Esas columnas ahora tienen ancho tope con texto recortado (y el texto completo en el tooltip), y la columna de acciones no se encoge. Misma protección en la tabla de Movimientos.
+
+---
+
 ## 2026-08-19 — v1.3.0 — Margen o recargo, y redondeo del precio
 
 ### Dos formas de calcular la ganancia

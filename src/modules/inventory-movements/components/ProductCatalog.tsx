@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { Check, PackageSearch, Plus, SlidersHorizontal, X } from "lucide-preact";
 import { Input, Select } from "@/shared/components/ui/Field";
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
-import { Pagination, usePagination } from "@/shared/components/ui/Pagination";
+import { PageSizeBar, Pagination, usePagination } from "@/shared/components/ui/Pagination";
 import { SearchInput } from "@/shared/components/Filters";
 import { cn } from "@/shared/utils/cn";
 import { formatCurrency, formatNumber } from "@/shared/utils/format";
@@ -10,9 +10,6 @@ import { unitShort, toUnit } from "@/shared/utils/units";
 import { stockStatusLabel, type StockStatus } from "@/shared/utils/stock";
 import { matchesTerms, searchTerms } from "@/shared/utils/search";
 import type { ProductView } from "@/modules/products/types";
-
-/** Productos por página en la tabla del catálogo. */
-const PAGE_SIZE = 7;
 
 /** Valor especial del filtro de estante para los productos sin ubicación asignada. */
 const NO_SHELF = "__sin_estante__";
@@ -132,7 +129,7 @@ export function ProductCatalog({
     });
   }, [products, search, onlyInStock, categoryFilter, brandFilter, shelfFilter, statusFilter, minPrice, maxPrice]);
 
-  const { page, setPage, pageCount, slice } = usePagination(filtered, PAGE_SIZE);
+  const { page, setPage, pageCount, slice, pageSize, setPageSize } = usePagination(filtered);
 
   const advancedCount = [categoryFilter, brandFilter, shelfFilter, statusFilter, minPrice, maxPrice].filter(
     Boolean,
@@ -257,6 +254,14 @@ export function ProductCatalog({
           </div>
         ) : (
           <>
+            <PageSizeBar
+              pageSize={pageSize}
+              onPageSize={setPageSize}
+              total={filtered.length}
+              label="productos"
+              dense
+              class="shrink-0"
+            />
             <div class="min-h-0 flex-1 overflow-y-auto">
               <table class="w-full table-fixed text-sm">
                 <thead class="sticky top-0 z-10 bg-panel-2">
@@ -341,17 +346,19 @@ export function ProductCatalog({
               </table>
             </div>
 
-            <div class="shrink-0 border-t border-border px-3 py-2">
-              <Pagination
-                page={page}
-                pageCount={pageCount}
-                total={filtered.length}
-                pageSize={PAGE_SIZE}
-                onPage={setPage}
-                label="productos"
-                compact
-              />
-            </div>
+            {pageSize === "all" ? null : (
+              <div class="shrink-0 border-t border-border px-3 py-2">
+                <Pagination
+                  page={page}
+                  pageCount={pageCount}
+                  total={filtered.length}
+                  pageSize={pageSize}
+                  onPage={setPage}
+                  label="productos"
+                  compact
+                />
+              </div>
+            )}
           </>
         )}
       </div>

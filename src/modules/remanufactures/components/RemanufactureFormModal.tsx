@@ -158,7 +158,8 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
     const product = products.find((p) => p.id === Number(value));
     setRow(key, {
       productId: value,
-      description: product?.name ?? "",
+      // Se precarga nombre + descripción: el cliente distingue las piezas por la descripción.
+      description: product ? [product.name, product.description?.trim()].filter(Boolean).join(" · ") : "",
       unitCost: product ? String(product.cost) : "",
     });
   };
@@ -313,7 +314,7 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
           <div class="flex flex-col gap-1.5">
             <span class="text-xs font-medium text-muted">Producto base (opcional)</span>
             <SearchableSelect
-              options={products.map((p) => ({ id: p.id, label: p.name }))}
+              options={products.map((p) => ({ id: p.id, label: p.name, sublabel: p.description }))}
               value={form.baseProductId ? Number(form.baseProductId) : null}
               onChange={(id) => setForm((prev) => ({ ...prev, baseProductId: id ? String(id) : "" }))}
               placeholder="— Sin producto base —"
@@ -365,7 +366,7 @@ export function RemanufactureFormModal({ open, onClose, remanufacture, products,
               {materials.map((m) => (
                 <div key={m.key} class="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.4fr_72px_110px_110px_32px] sm:items-center">
                   <SearchableSelect
-                    options={products.map((p) => ({ id: p.id, label: p.name }))}
+                    options={products.map((p) => ({ id: p.id, label: p.name, sublabel: p.description }))}
                     value={m.productId ? Number(m.productId) : null}
                     onChange={(id) => onPickProduct(m.key, id ? String(id) : "")}
                     placeholder="— Material manual —"

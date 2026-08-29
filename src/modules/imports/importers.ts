@@ -351,7 +351,7 @@ export const productsImporter: EntityImporter = {
     "2026-06-20",
     "7701234567890",
   ],
-  previewColumns: ["Nombre", "Categoría", "Marca", "Cantidad", "Precio"],
+  previewColumns: ["Nombre", "Descripción", "Categoría", "Marca", "Cantidad", "Precio"],
 
   async analyze(rows: RawRow[]): Promise<AnalyzedRow[]> {
     const products = await listProducts();
@@ -377,7 +377,14 @@ export const productsImporter: EntityImporter = {
       const minStock = parseAmount(g("Stock mínimo", "Stock minimo", "Mínimo"));
       const unit = parseUnit(text(g("Unidad", "Unidad de medida")));
 
-      const display = [name || "—", categoryName || "—", brandName || "—", String(quantity.value), formatCop(price.value)];
+      const display = [
+        name || "—",
+        description || "—",
+        categoryName || "—",
+        brandName || "—",
+        String(quantity.value),
+        formatCop(price.value),
+      ];
 
       if (!name) return makeRow(i, display, "error", "Falta el nombre");
       if (!price.ok) return makeRow(i, display, "error", "Precio de venta inválido");
